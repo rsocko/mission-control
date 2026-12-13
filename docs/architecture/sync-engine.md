@@ -70,6 +70,15 @@ flowchart LR
 
 ## Sync Modes
 
+The browser closes its sync event stream while hidden. Returning to the PWA,
+restoring a back/forward-cache page, reconnecting to the network, or detecting
+a sleep gap replaces the connection at the server's current event cursor and
+refreshes active data once. Events queued on the old connection are ignored,
+including callbacks delivered after the page becomes visible. Historical sync
+results remain available in Sync History instead of replaying as toast bursts.
+Dashboard task requests consume the query cancellation signal so resume can
+abort stale in-flight requests rather than leaving them on the network.
+
 | Mode | Behavior | Config |
 |------|----------|--------|
 | `poll` | Cron-scheduled pull at interval | `pollIntervalMinutes` |

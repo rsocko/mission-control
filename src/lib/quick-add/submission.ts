@@ -208,7 +208,36 @@ export interface QuickAddSubmissionDependencies {
   fetcher?: typeof fetch;
   getToday?: () => string;
   onMyDayItemAdded?: (item: QuickAddMyDayItem) => void;
-  onMyDayAddFailed?: (taskId: string, status: number) => void;
+  onMyDayAddFailed?: (taskId: string, status?: number) => void;
+}
+
+async function requestQuickAdd<T>(
+  fetcher: typeof fetch,
+  url: string,
+  init: RequestInit,
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30_000);
+  try {
+    const response = await fetcher(url, { ...init, signal: controller.signal });
+    const payload = await response.json() as T & { error?: unknown };
+    if (!response.ok) {
+      throw new QuickAddRequestError(
+        typeof payload.error === 'string' ? payload.error : `Unable to save (HTTP ${response.status}).`,
+        response.status,
+      );
+    }
+    return payload;
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new QuickAddRequestError(
+        'Saving timed out. Your task may already be saved. Press Add again to check and finish saving.',
+      );
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export interface CreateQuickAddTaskInput {
@@ -236,57 +265,51 @@ export async function createQuickAddTask(
   const tags = new Set(taskData.tags);
   input.defaultTags?.forEach((tag) => tags.add(tag));
 
-  const response = await fetcher('/api/tasks', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      title: taskData.title,
-      dueDate: taskData.dueDate,
-      priority: taskData.priority || 'none',
-      planningHorizon: taskData.planningHorizon,
-      connectorType: input.destination.connectorType,
-      connectorInstanceId: input.destination.connectorType === 'local'
-        ? undefined
-        : input.destination.id,
-      sourceListId: input.resolvedDestination.listId,
-      sourceListName: input.resolvedDestination.listName,
-      estimatedDuration: taskData.estimatedDuration || undefined,
-      recurrence: taskData.recurrence || undefined,
-      effort: taskData.effort || undefined,
-      projectIds: projectId ? [projectId] : undefined,
-      tagSlugs: tags.size > 0 ? [...tags] : undefined,
-    }),
-  });
-  if (!response.ok) {
-    throw new Error(`Failed to create task: ${input.task.text}`);
-  }
-
-  const { id, editPolicy } = await response.json() as {
+  const body = {
+    title: taskData.title,
+    dueDate: taskData.dueDate,
+    priority: taskData.priority || 'none',
+    planningHorizon: taskData.planningHorizon,
+    connectorType: input.destination.connectorType,
+    connectorInstanceId: input.destination.connectorType === 'local'
+      ? undefined
+      : input.destination.id,
+    sourceListId: input.resolvedDestination.listId,
+    sourceListName: input.resolvedDestination.listName,
+    estimatedDuration: taskData.estimatedDuration || undefined,
+    recurrence: taskData.recurrence || undefined,
+    effort: taskData.effort || undefined,
+    projectIds: projectId ? [projectId] : undefined,
+    tagSlugs: tags.size > 0 ? [...tags] : undefined,
+  };
+  const { id, editPolicy } = await requestQuickAdd<{
     id: string;
     editPolicy: TaskEditPolicy;
-  };
+  }>(fetcher, '/api/tasks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...body, idempotencyKey: input.task.idempotencyKey ?? crypto.randomUUID() }),
+  });
+  if (!id || !editPolicy) throw new Error('Task response is missing its ID or edit policy.');
 
   if (input.task.isComplete) {
     if (!canEditTaskField(editPolicy, 'status')) {
       throw new Error(taskFieldBlockedReason(editPolicy, 'status'));
     }
-    const completionResponse = await fetcher(`/api/tasks/${id}`, {
+    await requestQuickAdd(fetcher, `/api/tasks/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'done' }),
     });
-    if (!completionResponse.ok) {
-      throw new Error(`Failed to mark task complete: ${input.task.text}`);
-    }
   }
 
   if (input.addToMyDay || taskData.addToMyDay) {
-    const myDayResponse = await fetcher('/api/my-day', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ taskId: id, date: dependencies.getToday?.() ?? getLocalToday() }),
-    });
-    if (myDayResponse.ok) {
+    try {
+      await requestQuickAdd(fetcher, '/api/my-day', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ taskId: id, date: dependencies.getToday?.() ?? getLocalToday() }),
+      });
       dependencies.onMyDayItemAdded?.({
         taskId: id,
         title: taskData.title,
@@ -297,8 +320,11 @@ export async function createQuickAddTask(
         status: input.task.isComplete ? 'done' : 'todo',
         editPolicy,
       });
-    } else {
-      dependencies.onMyDayAddFailed?.(id, myDayResponse.status);
+    } catch (error) {
+      dependencies.onMyDayAddFailed?.(
+        id,
+        error instanceof QuickAddRequestError ? error.status : undefined,
+      );
     }
   }
 
@@ -328,7 +354,10 @@ export async function createQuickAddSubtask(
       ...SUBTASK_QUICK_ADD_METADATA,
     },
   });
-  const response = await fetcher(`/api/tasks/${parentId}/subtasks`, {
+  const { subtask, editPolicy } = await requestQuickAdd<{
+    subtask?: { id: string };
+    editPolicy: TaskEditPolicy;
+  }>(fetcher, `/api/tasks/${parentId}/subtasks`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -337,45 +366,39 @@ export async function createQuickAddSubtask(
       planningHorizon: taskData.planningHorizon,
       dueDate: taskData.dueDate,
       effort: taskData.effort,
+      idempotencyKey: task.idempotencyKey ?? crypto.randomUUID(),
     }),
   });
-  if (!response.ok) {
-    throw new Error(`Failed to create subtask: ${task.text}`);
-  }
-
-  const { subtask, editPolicy } = await response.json() as {
-    subtask?: { id: string };
-    editPolicy: TaskEditPolicy;
-  };
-  if (!subtask?.id) {
-    throw new Error(`Subtask response missing ID: ${task.text}`);
+  if (!subtask?.id || !editPolicy) {
+    throw new Error(`Subtask response missing ID or edit policy: ${task.text}`);
   }
 
   if (task.isComplete) {
     if (!canEditTaskField(editPolicy, 'status')) {
       throw new Error(taskFieldBlockedReason(editPolicy, 'status'));
     }
-    const completionResponse = await fetcher(`/api/tasks/${subtask.id}`, {
+    await requestQuickAdd(fetcher, `/api/tasks/${subtask.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'done' }),
     });
-    if (!completionResponse.ok) {
-      throw new Error(`Failed to mark subtask complete: ${task.text}`);
-    }
   }
 
   if (taskData.addToMyDay) {
-    const myDayResponse = await fetcher('/api/my-day', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        taskId: subtask.id,
-        date: dependencies.getToday?.() ?? getLocalToday(),
-      }),
-    });
-    if (!myDayResponse.ok) {
-      dependencies.onMyDayAddFailed?.(subtask.id, myDayResponse.status);
+    try {
+      await requestQuickAdd(fetcher, '/api/my-day', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          taskId: subtask.id,
+          date: dependencies.getToday?.() ?? getLocalToday(),
+        }),
+      });
+    } catch (error) {
+      dependencies.onMyDayAddFailed?.(
+        subtask.id,
+        error instanceof QuickAddRequestError ? error.status : undefined,
+      );
     }
   }
 
@@ -430,10 +453,14 @@ export async function submitQuickAdd(
     throw new Error(`Cannot submit blocked Quick Add plan: ${plan.block.reason}`);
   }
 
-  const parentEntries = plan.tasks
+  const tasks = plan.tasks.map((task) => ({
+    ...task,
+    idempotencyKey: task.idempotencyKey ?? crypto.randomUUID(),
+  }));
+  const parentEntries = tasks
     .map((task, index) => ({ task, index }))
     .filter(({ task }) => task.parentIndex === null && !task.parentTaskId);
-  const subtaskEntries = plan.tasks
+  const subtaskEntries = tasks
     .map((task, index) => ({ task, index }))
     .filter(({ task }) => task.parentIndex !== null || Boolean(task.parentTaskId));
 
@@ -509,7 +536,7 @@ export async function submitQuickAdd(
       .map((failure) => failure.task),
     retryTasks: failures.map((failure) => {
       if (failure.task.parentIndex === null) return failure.task;
-      const parentTask = plan.tasks[failure.task.parentIndex];
+      const parentTask = tasks[failure.task.parentIndex];
       const retryParentIndex = failures.findIndex(
         (candidate) => candidate.kind === 'task' && candidate.task === parentTask,
       );

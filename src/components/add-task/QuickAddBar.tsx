@@ -388,6 +388,7 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
   const [modalPrefill, setModalPrefill] = useState<TaskPrefill | undefined>();
   const [mobileCaptureSemantics, setMobileCaptureSemantics] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [inlineToast, setInlineToast] = useState<InlineToast | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [listTypeaheadIndex, setListTypeaheadIndex] = useState(0);
@@ -959,7 +960,7 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
   }, [scheduleInlineToastDismiss]);
 
   const handleSubmit = useCallback(async () => {
-    if (isSubmitting) return;
+    if (submittingRef.current) return;
 
     const parseOptions = {
       ...quickAddPreferences,
@@ -990,6 +991,7 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       const result = await submitQuickAdd({
@@ -1054,25 +1056,23 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
           void loadQuickAddSuggestions(createdTaskIds[0], nlpHints);
         }
       } else {
-        if (result.retryTasks.length > 0) {
-          const retryTasks = result.retryTasks.map((task) => ({
-            ...task,
-            id: `pending-task-${nextPendingTaskIdRef.current++}`,
-          }));
-          const lastRetryTask = retryTasks[retryTasks.length - 1];
-          const canMoveLastTaskToInput = lastRetryTask.parentIndex === null
-            && !lastRetryTask.parentTaskId
-            && !retryTasks.some((task) => task.parentIndex === retryTasks.length - 1);
-          setPendingTasks(canMoveLastTaskToInput ? retryTasks.slice(0, -1) : retryTasks);
-          setInput(canMoveLastTaskToInput ? lastRetryTask.text : '');
-          setCurrentInputParentTaskId(
-            canMoveLastTaskToInput ? lastRetryTask.parentTaskId : undefined,
-          );
-        } else {
-          setInput('');
-          setCurrentInputParentTaskId(undefined);
-          setPendingTasks([]);
+        // Keep retry identities on the chips, including when a response was lost.
+        setPendingTasks(result.retryTasks.map((task) => ({
+          ...task,
+          id: `pending-task-${nextPendingTaskIdRef.current++}`,
+        })));
+        setInput('');
+        setCurrentInputParentTaskId(undefined);
+        for (const failure of result.failures) {
+          taskLogger.error('Quick Add item could not be saved', {
+            error: failure.error,
+            kind: failure.kind,
+          });
         }
+        const failure = result.failures[0]?.error;
+        toast.error(failure instanceof Error
+          ? failure.message
+          : 'Unable to save. Your items are still pending; press Add to retry.');
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
         setInlineToast({
           message: getQuickAddSubmissionMessage(result),
@@ -1087,7 +1087,9 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
       }
     } catch (err) {
       taskLogger.error('Failed to add task', { err });
+      toast.error('Unable to add tasks. Your input has been kept; try again.');
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [
@@ -1098,7 +1100,6 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
     dismissedCompoundSplitInput,
     destination,
     input,
-    isSubmitting,
     loadQuickAddSuggestions,
     myDayActive,
     onTaskAdded,
@@ -1928,9 +1929,10 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
                 onClick={handleSubmit}
                 aria-label="Add task"
                 disabled={isSubmitting}
+                aria-busy={isSubmitting}
                 className="flex items-center gap-1 px-3 py-1.5 bg-[var(--accent)] text-white text-xs font-semibold rounded-lg hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
               >
-                {isSubmitting ? '...' : '↵ Add'}
+                {isSubmitting ? 'Saving...' : '↵ Add'}
               </button>
             )}
           </div>

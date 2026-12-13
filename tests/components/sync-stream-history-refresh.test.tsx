@@ -3,13 +3,16 @@ import { act, render, renderHook, screen, waitFor } from '@testing-library/react
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useSyncStreamConnection } from '@/lib/hooks/useSyncStream';
+import { dashboardKeys, useDashboardQueries } from '@/lib/hooks/useDashboardQueries';
+import { EMPTY_TASK_RESPONSE } from '@/types/dashboard';
 
-const { toastMock, toastError } = vi.hoisted(() => ({
+const { toastMock, toastError, toastSuccess } = vi.hoisted(() => ({
   toastMock: vi.fn(),
   toastError: vi.fn(),
+  toastSuccess: vi.fn(),
 }));
 vi.mock('@/lib/toast', () => ({
-  toast: Object.assign(toastMock, { error: toastError }),
+  toast: Object.assign(toastMock, { error: toastError, success: toastSuccess }),
 }));
 
 class MockEventSource {
@@ -38,6 +41,7 @@ afterEach(() => {
   MockEventSource.instances = [];
   toastMock.mockClear();
   toastError.mockClear();
+  toastSuccess.mockClear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -260,11 +264,12 @@ describe('useSyncStreamConnection history refresh', () => {
 
   it('attributes sync failures to the executing worker runtime', () => {
     vi.stubGlobal('EventSource', MockEventSource);
-    vi.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(3_000);
+    vi.useFakeTimers();
     const { unmount } = renderHook(() => useSyncStreamConnection(), {
       wrapper: createQueryWrapper(),
     });
     const eventSource = MockEventSource.instances[0];
+    act(() => vi.advanceTimersByTime(3_000));
 
     act(() => {
       eventSource.emit('sync:start', {
@@ -378,15 +383,22 @@ describe('useSyncStreamConnection history refresh', () => {
     unmount();
   });
 
-  it('summarizes sync results received while the page was hidden in one toast', () => {
+  it('discards buffered background events and refreshes once on return', async () => {
     vi.stubGlobal('EventSource', MockEventSource);
-    let visibilityState: DocumentVisibilityState = 'hidden';
+    let visibilityState: DocumentVisibilityState = 'visible';
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibilityState);
-    const { unmount } = renderHook(() => useSyncStreamConnection(), {
-      wrapper: createQueryWrapper(),
+    const queryClient = new QueryClient();
+    const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries');
+    const { result, unmount } = renderHook(() => useSyncStreamConnection(), {
+      wrapper: createQueryWrapper(queryClient),
     });
     const eventSource = MockEventSource.instances[0];
 
+    act(() => {
+      visibilityState = 'hidden';
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(eventSource.close).toHaveBeenCalledOnce();
     act(() => {
       eventSource.emit('sync:complete', {
         type: 'sync:complete',
@@ -432,12 +444,61 @@ describe('useSyncStreamConnection history refresh', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    expect(toastMock).toHaveBeenCalledTimes(1);
-    expect(toastMock).toHaveBeenCalledWith(
-      'While you were away: 2 syncs completed, 1 failed. See Sync History for details.',
-      { duration: 5000 },
-    );
+    expect(MockEventSource.instances).toHaveLength(2);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ isSyncing: false }),
+    }));
+    await act(async () => {
+      // Some browsers deliver old callbacks only after visibility changes.
+      eventSource.emit('sync:lists-discovered', { connectorId: 'todo-1', listCount: 20 });
+      eventSource.emit('sync:error', { connectorId: 'todo-1', queueRemaining: 0, error: 'stale' });
+      eventSource.onopen?.();
+      eventSource.onerror?.();
+      MockEventSource.instances[1].onopen?.();
+    });
+    expect(invalidateQueries).toHaveBeenCalledTimes(1);
+    expect(result.current.progress.refetchKey).toBe(1);
+    expect(toastMock).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
+    expect(toastSuccess).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it('does not open a stream or reconnect in a background PWA', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('EventSource', MockEventSource);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const { unmount } = renderHook(() => useSyncStreamConnection(), {
+      wrapper: createQueryWrapper(),
+    });
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(MockEventSource.instances).toHaveLength(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it('replaces a stale stream after sleep even if visibility never changed', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('EventSource', MockEventSource);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ isSyncing: false }),
+    }));
+    const queryClient = new QueryClient();
+    const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries');
+    const { unmount } = renderHook(() => useSyncStreamConnection(), {
+      wrapper: createQueryWrapper(queryClient),
+    });
+    const oldStream = MockEventSource.instances[0];
+    vi.setSystemTime(Date.now() + 10 * 60_000);
+    act(() => window.dispatchEvent(new Event('focus')));
+    expect(oldStream.close).toHaveBeenCalledOnce();
+    expect(MockEventSource.instances).toHaveLength(2);
+    await act(async () => MockEventSource.instances[1].onopen?.());
+    expect(invalidateQueries).toHaveBeenCalledTimes(1);
     unmount();
   });
 
@@ -549,6 +610,51 @@ describe('useSyncStreamConnection history refresh', () => {
       expect(queryFn).toHaveBeenCalledTimes(2);
       expect(result.current.data).toBe('fresh');
     });
+    unmount();
+  });
+
+  it('aborts a real dashboard request on resume so a stale response cannot hide new items', async () => {
+    vi.stubGlobal('EventSource', MockEventSource);
+    let visibility: DocumentVisibilityState = 'visible';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+    let staleSignal: AbortSignal | undefined;
+    let taskRequests = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/tasks?') && !url.includes('countsOnly')) {
+        taskRequests++;
+        if (taskRequests === 1) {
+          staleSignal = init?.signal ?? undefined;
+          return new Promise<Response>((_resolve, reject) => {
+            staleSignal?.addEventListener('abort', () => reject(
+              new DOMException('Aborted', 'AbortError'),
+            ), { once: true });
+          });
+        }
+        return new Response(JSON.stringify({
+          ...EMPTY_TASK_RESPONSE,
+          tasks: [{ id: 'just-created', title: 'New task' }],
+        }));
+      }
+      return new Response(JSON.stringify({ items: [], isSyncing: false }));
+    }));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result, unmount } = renderHook(() => {
+      useSyncStreamConnection();
+      return useDashboardQueries('limit=50').tasksQuery;
+    }, { wrapper: createQueryWrapper(queryClient) });
+    await waitFor(() => expect(taskRequests).toBe(1));
+    act(() => {
+      visibility = 'hidden';
+      document.dispatchEvent(new Event('visibilitychange'));
+      visibility = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      MockEventSource.instances[1].onopen?.();
+    });
+    await waitFor(() => {
+      expect(staleSignal?.aborted).toBe(true);
+      expect(result.current.data?.pages[0].tasks[0].id).toBe('just-created');
+    });
+    expect(queryClient.getQueryData(dashboardKeys.tasks('limit=50'))).toBeDefined();
     unmount();
   });
 });

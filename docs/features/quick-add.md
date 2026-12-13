@@ -63,6 +63,12 @@ Quick Add supports:
 
 Pending tasks appear as editable chips before creation.
 
+Quick Add shows **Saving...** while a request is pending and stops waiting after
+30 seconds. Failed items stay as pending chips with an error explaining what
+happened. Press **Add** to retry them: each item keeps its creation ID, so a lost
+response does not create another copy. A failure to add a saved task to My Day
+is reported separately and does not requeue the task for creation.
+
 ## View context
 
 The global bar inherits useful defaults from the active view. For example, tasks created from My Day are added to My Day, and list-filtered views use the active list unless the destination is changed.

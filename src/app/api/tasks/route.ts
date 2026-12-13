@@ -504,7 +504,12 @@ export async function POST(request: Request) {
         ) {
           await fulfillRyMessagePromotionIntent(promotionIdentity, existing);
         }
-        return NextResponse.json({ id, replayed: true }, { status: 200 });
+        const policies = await resolveTaskEditPolicies([existing]);
+        return NextResponse.json({
+          id,
+          editPolicy: requireTaskEditPolicy(policies, id),
+          replayed: true,
+        }, { status: 200 });
       }
       if (promotionIdentity) {
         promotionIdentity.expectedRevision = await claimRyMessagePromotionIntent(
@@ -830,9 +835,14 @@ export async function POST(request: Request) {
       const existingMetadata = existing?.metadata && typeof existing.metadata === 'object'
         ? existing.metadata as Record<string, unknown>
         : {};
-      if (existingMetadata.creationIdempotencyKey === idempotentTaskId) {
+      if (existing && existingMetadata.creationIdempotencyKey === idempotentTaskId) {
+        const policies = await resolveTaskEditPolicies([existing]);
         return NextResponse.json(
-          { id: idempotentTaskId, replayed: true },
+          {
+            id: idempotentTaskId,
+            editPolicy: requireTaskEditPolicy(policies, idempotentTaskId),
+            replayed: true,
+          },
           { status: 200 },
         );
       }

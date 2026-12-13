@@ -370,6 +370,7 @@ describe('Quick Add orchestration', () => {
       planningHorizon: 'soon',
       dueDate: '2026-10-03',
       effort: 3,
+      idempotencyKey: expect.any(String),
     });
     expect(fetcher).toHaveBeenCalledWith('/api/my-day', expect.objectContaining({
       body: JSON.stringify({ taskId: 'subtask-1', date: '2026-10-02' }),
@@ -452,7 +453,7 @@ describe('Quick Add orchestration', () => {
       ['task', 'Failed parent'],
       ['subtask', 'Failed child'],
     ]);
-    expect(result.retryTasks).toEqual([
+    expect(result.retryTasks).toMatchObject([
       task('Failed parent'),
       task('Failed child', 0),
     ]);
@@ -491,7 +492,7 @@ describe('Quick Add orchestration', () => {
       contextProject: null,
       contextProjectActive: false,
     });
-    expect(firstResult.retryTasks).toEqual([{
+    expect(firstResult.retryTasks).toMatchObject([{
       ...task('Child'),
       parentTaskId: 'parent-1',
     }]);
@@ -516,6 +517,89 @@ describe('Quick Add orchestration', () => {
     expect(fetcher.mock.calls.filter(([input]) =>
       String(input) === '/api/tasks/parent-1/subtasks'
     )).toHaveLength(2);
+    const subtaskBodies = fetcher.mock.calls
+      .filter(([url]) => url === '/api/tasks/parent-1/subtasks')
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    expect(subtaskBodies[0].idempotencyKey).toBe(subtaskBodies[1].idempotencyKey);
+  });
+
+  it('reuses the creation ID after a committed task response is lost', async () => {
+    vi.useFakeTimers();
+    const savedIds = new Set<string>();
+    let firstAttempt = true;
+    const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+      const { idempotencyKey } = JSON.parse(String(init?.body));
+      savedIds.add(idempotencyKey);
+      if (firstAttempt) {
+        firstAttempt = false;
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          }, { once: true });
+        });
+      }
+      return jsonResponse({ id: idempotencyKey, editPolicy: editableTaskPolicy });
+    });
+    const options = {
+      destination: localDestination,
+      addToMyDay: false,
+      contextProject: null,
+      contextProjectActive: false,
+    };
+    try {
+      const pendingResult = submitQuickAdd({ fetcher }, {
+        ...options,
+        plan: planQuickAddSubmission({
+          input: 'Task after sleep',
+          pendingTasks: [],
+          destination: localDestination,
+          projectsLoadState: 'ready',
+        }),
+      });
+      await vi.advanceTimersByTimeAsync(30_000);
+      const result = await pendingResult;
+      expect(result.status).toBe('failure');
+      expect(result.failures[0].error).toMatchObject({ message: expect.stringContaining('timed out') });
+      const retry = await submitQuickAdd({ fetcher }, {
+        ...options,
+        plan: planQuickAddSubmission({
+          input: '',
+          pendingTasks: result.retryTasks,
+          destination: localDestination,
+          projectsLoadState: 'ready',
+        }),
+      });
+      expect(retry.status).toBe('success');
+      expect(savedIds.size).toBe(1);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not requeue an already-created task when My Day has a network failure', async () => {
+    const onMyDayAddFailed = vi.fn();
+    const fetcher = vi.fn<typeof fetch>(async (url) => {
+      if (url === '/api/tasks') {
+        return jsonResponse({ id: 'saved-task', editPolicy: editableTaskPolicy });
+      }
+      throw new TypeError('Failed to fetch');
+    });
+    const result = await submitQuickAdd({ fetcher, onMyDayAddFailed }, {
+      plan: planQuickAddSubmission({
+        input: 'Task',
+        pendingTasks: [],
+        destination: localDestination,
+        projectsLoadState: 'ready',
+      }),
+      destination: localDestination,
+      addToMyDay: true,
+      contextProject: null,
+      contextProjectActive: false,
+    });
+    expect(result.status).toBe('success');
+    expect(result.retryTasks).toEqual([]);
+    expect(onMyDayAddFailed).toHaveBeenCalledWith('saved-task', undefined);
   });
 });
 

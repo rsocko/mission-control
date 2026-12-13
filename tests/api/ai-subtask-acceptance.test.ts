@@ -178,6 +178,7 @@ beforeEach(() => {
     projectNames: [],
     subtaskTitles: [],
   });
+
   mockListSubtasks.mockResolvedValue([]);
   mockGetSubtaskOrderState.mockResolvedValue({ revision: 0, subtasks: [] });
   mockReorderSubtasks.mockResolvedValue({ kind: 'reordered', revision: 1 });
@@ -204,6 +205,51 @@ beforeEach(() => {
       acceptSubtaskProposal: mockAcceptSubtaskProposal,
       completeSubtaskWriteThrough: mockCompleteSubtaskWriteThrough,
     },
+  });
+});
+
+describe('Quick Add subtask retries', () => {
+  it('replays a saved subtask with its edit policy instead of inserting again', async () => {
+    const idempotencyKey = 'd3590481-322c-4c43-b2c7-317105510001';
+    const existing = parentTask({
+      id: idempotencyKey,
+      title: 'Saved step',
+      parentId: 'parent',
+      isChecklistItem: true,
+    });
+    mockGetTask.mockImplementation(async (id: string) => (
+      id === 'parent' ? parentTask() : id === idempotencyKey ? existing : null
+    ));
+    const { POST } = await import('@/app/api/tasks/[id]/subtasks/route');
+    const response = await POST(request({ title: 'Saved step', idempotencyKey }), {
+      params: Promise.resolve({ id: 'parent' }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      subtask: { id: idempotencyKey },
+      editPolicy: expect.any(Object),
+      duplicate: true,
+    });
+    expect(mockCreateSubtask).not.toHaveBeenCalled();
+  });
+
+  it('uses the supplied creation ID and rejects an ID belonging to a different parent', async () => {
+    const idempotencyKey = 'd3590481-322c-4c43-b2c7-317105510002';
+    const { POST } = await import('@/app/api/tasks/[id]/subtasks/route');
+    const response = await POST(request({ title: 'New step', idempotencyKey }), {
+      params: Promise.resolve({ id: 'parent' }),
+    });
+    expect(response.status).toBe(200);
+    expect(mockCreateSubtask).toHaveBeenCalledWith(expect.objectContaining({
+      task: expect.objectContaining({ id: idempotencyKey }),
+    }));
+    mockGetTask.mockImplementation(async (id: string) => (
+      id === 'parent' ? parentTask() : parentTask({ id, parentId: 'other-parent' })
+    ));
+    const conflict = await POST(request({ title: 'New step', idempotencyKey }), {
+      params: Promise.resolve({ id: 'parent' }),
+    });
+    expect(conflict.status).toBe(409);
   });
 });
 

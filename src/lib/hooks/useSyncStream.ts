@@ -83,6 +83,8 @@ const PROGRESS_THROTTLE_MS = 300;
 const SYNC_FALLBACK_POLL_MS = 30_000;
 const SYNC_RECONNECT_BASE_MS = 3_000;
 const SYNC_RECONNECT_MAX_MS = 30_000;
+const SYNC_RESUME_CHECK_MS = 30_000;
+const SYNC_SLEEP_GAP_MS = 90_000;
 
 /**
  * Hook that manages the actual EventSource connection.
@@ -115,6 +117,7 @@ export function useSyncStreamConnection() {
   const streamFailedRef = useRef(false);
   const streamConnectedRef = useRef(false);
   const knownSyncingRef = useRef(false);
+  const lastActivityRef = useRef(0);
 
   // Connector names are retained for terminal events that can arrive out of order.
   const connectorNamesRef = useRef<Record<string, string>>({});
@@ -177,27 +180,6 @@ export function useSyncStreamConnection() {
   // Grace period: suppress toasts for first 2s after connection to avoid
   // flooding the user with stale events on hard reload (Ctrl+Shift+R).
   const toastSuppressedUntilRef = useRef<number>(0);
-  const hiddenSyncResultsRef = useRef({ completed: 0, failed: 0 });
-
-  useEffect(() => {
-    const showHiddenSyncSummary = () => {
-      if (document.visibilityState !== 'visible') return;
-      const { completed, failed } = hiddenSyncResultsRef.current;
-      if (completed === 0 && failed === 0) return;
-
-      hiddenSyncResultsRef.current = { completed: 0, failed: 0 };
-      const parts = [
-        completed > 0 ? `${completed} sync${completed === 1 ? '' : 's'} completed` : null,
-        failed > 0 ? `${failed} failed` : null,
-      ].filter((part): part is string => part !== null);
-      toast(`While you were away: ${parts.join(', ')}. See Sync History for details.`, {
-        duration: 5000,
-      });
-    };
-
-    document.addEventListener('visibilitychange', showHiddenSyncSummary);
-    return () => document.removeEventListener('visibilitychange', showHiddenSyncSummary);
-  }, []);
 
   const refreshActiveQueries = useCallback(async () => {
     // An initial query fetch cannot be invalidated into a second request while
@@ -260,7 +242,7 @@ export function useSyncStreamConnection() {
   }, [pollSyncStatus]);
 
   const connect = useCallback(() => {
-    if (stoppedRef.current) return;
+    if (stoppedRef.current || document.visibilityState === 'hidden') return;
     if (reconnectTimeoutRef.current) {
       clearTimeout(reconnectTimeoutRef.current);
       reconnectTimeoutRef.current = null;
@@ -401,11 +383,6 @@ export function useSyncStreamConnection() {
         window.dispatchEvent(new CustomEvent('mission-control:sync-complete'));
       }
 
-      if (document.visibilityState !== 'visible') {
-        hiddenSyncResultsRef.current.completed += 1;
-        return;
-      }
-
       // Suppress toasts during the post-reload grace period
       if (Date.now() < toastSuppressedUntilRef.current) return;
 
@@ -477,11 +454,6 @@ export function useSyncStreamConnection() {
         window.dispatchEvent(new CustomEvent('mission-control:sync-complete'));
       }
 
-      if (document.visibilityState !== 'visible') {
-        hiddenSyncResultsRef.current.failed += 1;
-        return;
-      }
-
       // Suppress toasts during the post-reload grace period
       if (Date.now() < toastSuppressedUntilRef.current) return;
       const connectorName = connectorNamesRef.current[data.connectorId];
@@ -495,12 +467,23 @@ export function useSyncStreamConnection() {
       toast.error(errorMsg, { duration: 5000 });
     };
 
-    es.addEventListener('sync:start', handleStart);
-    es.addEventListener('sync:lists-discovered', handleListsDiscovered);
-    es.addEventListener('sync:list-progress', handleListProgress);
-    es.addEventListener('sync:tasks-batch', handleTasksBatch);
-    es.addEventListener('sync:complete', handleComplete);
-    es.addEventListener('sync:error', handleError);
+    const listen = (type: string, handler: (event: MessageEvent) => void) => {
+      es.addEventListener(type, (event) => {
+        // A sleeping browser can deliver queued callbacks after close().
+        if (
+          eventSourceRef.current !== es
+          || document.visibilityState === 'hidden'
+          || Date.now() - lastActivityRef.current >= SYNC_SLEEP_GAP_MS
+        ) return;
+        handler(event as MessageEvent);
+      });
+    };
+    listen('sync:start', handleStart);
+    listen('sync:lists-discovered', handleListsDiscovered);
+    listen('sync:list-progress', handleListProgress);
+    listen('sync:tasks-batch', handleTasksBatch);
+    listen('sync:complete', handleComplete);
+    listen('sync:error', handleError);
 
     es.onerror = () => {
       if (eventSourceRef.current !== es) return;
@@ -528,20 +511,62 @@ export function useSyncStreamConnection() {
 
   useEffect(() => {
     stoppedRef.current = false;
-    connect();
-    return () => {
-      stoppedRef.current = true;
-      if (eventSourceRef.current) {
-        eventSourceRef.current.close();
-        eventSourceRef.current = null;
-      }
+    lastActivityRef.current = Date.now();
+    const suspend = () => {
+      eventSourceRef.current?.close();
+      eventSourceRef.current = null;
+      streamConnectedRef.current = false;
+      streamFailedRef.current = true;
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
+        reconnectTimeoutRef.current = null;
       }
       if (throttleTimerRef.current) {
         clearTimeout(throttleTimerRef.current);
+        throttleTimerRef.current = null;
       }
+      pendingProgressRef.current = {};
       stopFallbackPolling();
+    };
+    const resume = () => {
+      if (document.visibilityState === 'hidden' || stoppedRef.current) return;
+      lastActivityRef.current = Date.now();
+      suspend();
+      activeProgressesRef.current = {};
+      knownSyncingRef.current = false;
+      setActiveProgresses([]);
+      setQueuedConnectorIds([]);
+      fallbackRefreshedRef.current = false;
+      // Start at the server's current cursor, never replay the time spent away.
+      // onopen refreshes query-backed and legacy screens once.
+      connect();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') suspend();
+      else resume();
+    };
+    const checkForSleep = () => {
+      const now = Date.now();
+      if (now - lastActivityRef.current >= SYNC_SLEEP_GAP_MS) resume();
+      lastActivityRef.current = now;
+    };
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) resume();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('online', resume);
+    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('focus', checkForSleep);
+    const resumeCheck = setInterval(checkForSleep, SYNC_RESUME_CHECK_MS);
+    connect();
+    return () => {
+      stoppedRef.current = true;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('online', resume);
+      window.removeEventListener('pageshow', handlePageShow);
+      window.removeEventListener('focus', checkForSleep);
+      clearInterval(resumeCheck);
+      suspend();
     };
   }, [connect, stopFallbackPolling]);
 

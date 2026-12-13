@@ -1,4 +1,5 @@
-import { generateText } from 'ai';
+import { generateText, Output } from 'ai';
+import { z } from 'zod';
 import { getLocalToday } from '@/lib/utils/date';
 import {
   getAsyncAIModel,
@@ -42,12 +43,59 @@ function groupByTaskId<T extends { taskId: string }>(items: readonly T[]): Map<s
   return grouped;
 }
 
-function escapeMarkdownLinkText(value: string): string {
-  return value.replace(/([\\[\]])/g, '\\$1').replace(/\r?\n/g, ' ');
+function escapeMarkdownText(value: string): string {
+  return value.replace(/([\\`*_[\]{}()#+.!>|~-])/g, '\\$1').replace(/[\r\n]+/g, ' ');
 }
 
 function taskMarkdownLink(task: Pick<ScoreInputTask, 'id' | 'title'>): string {
-  return `[${escapeMarkdownLinkText(task.title)}](/tasks/${encodeURIComponent(task.id)})`;
+  return `[${escapeMarkdownText(task.title)}](/tasks/${encodeURIComponent(task.id)})`;
+}
+
+const recommendationDetails = {
+  strongestSignals: z.string().trim().min(1),
+  action: z.string().trim().min(1),
+};
+
+const whatsNextOutputSchema = z.object({
+  recommendations: z.array(z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('task'),
+      taskId: z.string().min(1),
+      ...recommendationDetails,
+    }),
+    z.object({
+      kind: z.literal('notifications'),
+      ...recommendationDetails,
+    }),
+    z.object({
+      kind: z.literal('advice'),
+      title: z.string().trim().min(1),
+      ...recommendationDetails,
+    }),
+  ])).min(1).max(3),
+});
+
+export function formatWhatsNextRecommendation(
+  output: unknown,
+  tasks: readonly Pick<ScoreInputTask, 'id' | 'title'>[],
+): string {
+  const { recommendations } = whatsNextOutputSchema.parse(output);
+  const tasksById = new Map(tasks.map((task) => [task.id, task]));
+  return recommendations.map((recommendation, index) => {
+    let title: string;
+    if (recommendation.kind === 'task') {
+      const task = tasksById.get(recommendation.taskId);
+      if (!task) throw new Error('AI recommended a task outside the supplied candidates');
+      title = taskMarkdownLink(task);
+    } else if (recommendation.kind === 'notifications') {
+      title = '[Review unread notifications](/notifications)';
+    } else {
+      title = escapeMarkdownText(recommendation.title);
+    }
+    return `${index + 1}. **${title}**\n`
+      + `   - **Strongest signals:** ${escapeMarkdownText(recommendation.strongestSignals)}\n`
+      + `   - **Action:** ${escapeMarkdownText(recommendation.action)}`;
+  }).join('\n');
 }
 
 export function describeWhatsNextTask(
@@ -58,7 +106,7 @@ export function describeWhatsNextTask(
 ): string {
   const breakdown = score.score;
   return [
-    `- ${taskMarkdownLink(task)}`,
+    `- ${taskMarkdownLink(task)} | task ID: ${task.id}`,
     `importance: ${task.priority}`,
     `deadline: ${deadlineDescription(task.dueDate ?? null, today)} (${breakdown.urgency}/20)`,
     `Horizon: ${task.planningHorizon ?? 'not set'} (${breakdown.planningHorizon}/20)`,
@@ -142,6 +190,7 @@ export async function whatsNext(context?: {
       ...unreadNotifications.map(notification => notification.connectorType),
     ],
   });
+  const suppliedTasks = openTasks.slice(0, 10);
   const taskContext = `
 Available time: ${context?.timeAvailable || 'flexible'} minutes
 Energy level: ${context?.energy || 'medium'}
@@ -155,7 +204,7 @@ Unread notifications: ${unreadNotifications.length}
 Notifications action: [Review unread notifications](/notifications)
 
 Top tasks by Smart Score:
-${openTasks.slice(0, 10).map((task) => describeWhatsNextTask(
+${suppliedTasks.map((task) => describeWhatsNextTask(
     task,
     scoreByTaskId.get(task.id)!,
     today,
@@ -164,12 +213,13 @@ ${openTasks.slice(0, 10).map((task) => describeWhatsNextTask(
 `;
   const result = await generateText({
     model: route.model,
-    system: 'You are a "what\'s next" advisor. Given the user\'s context (time, energy, focus), recommend 1-3 specific next actions. Treat importance, deadline pressure, planning Horizon, effort, and Smart Score as distinct signals: Horizon expresses intent and must never be presented as a deadline. Match task energy demands to the user\'s current energy level. For each recommendation, briefly name the strongest signals that earned its place. Be direct and actionable. Format as a short numbered Markdown list. When recommending a supplied task, copy its Markdown link exactly so the user can open it. When recommending notification review, copy the supplied notifications action link exactly. Do not invent or alter URLs.',
+    output: Output.object({ schema: whatsNextOutputSchema }),
+    system: 'You are a "what\'s next" advisor. Given the user\'s context (time, energy, focus), recommend 1-3 specific next actions. Treat importance, deadline pressure, planning Horizon, effort, and Smart Score as distinct signals: Horizon expresses intent and must never be presented as a deadline. Match task energy demands to the user\'s current energy level. For each recommendation, briefly name the strongest signals that earned its place. Be direct and actionable. Return the requested structured output. For supplied tasks use kind "task" and copy the exact task ID, never a title or URL. Use kind "notifications" for notification review, or kind "advice" only for non-task actions. All explanation fields must be plain text, not Markdown or links. The application supplies task titles and links.',
     messages: [{ role: 'user', content: taskContext }],
   });
 
   return {
-    recommendation: result.text,
+    recommendation: formatWhatsNextRecommendation(result.output, suppliedTasks),
     routing: getAsyncAIRouteOutcome(route, result.response),
   };
 }

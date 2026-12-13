@@ -70,12 +70,19 @@ flowchart LR
 
 ## Sync Modes
 
-The browser closes its sync event stream while hidden. Returning to the PWA,
-restoring a back/forward-cache page, reconnecting to the network, or detecting
-a sleep gap replaces the connection at the server's current event cursor and
-refreshes active data once. Events queued on the old connection are ignored,
-including callbacks delivered after the page becomes visible. Historical sync
-results remain available in Sync History instead of replaying as toast bursts.
+The browser closes its sync event stream while hidden or unfocused, including
+a visible PWA behind another window. Existing sync toasts are dismissed on blur;
+sync results and errors remain in Sync History, not queued for later popups.
+Other task confirmations and actionable toasts are not dismissed.
+Live sync popups reuse one toast per category (progress, success, error) rather
+than stacking a new toast for every connector.
+Returning focus to the PWA, restoring a back/forward-cache page, reconnecting
+to the network, or detecting a sleep gap replaces the connection at the server's
+current event cursor and refreshes active data once. Events queued on the old
+connection are ignored,
+including callbacks delivered after the page becomes visible or regains focus.
+Historical sync results remain available in Sync History instead of replaying
+as toast bursts.
 Dashboard task requests consume the query cancellation signal so resume can
 abort stale in-flight requests rather than leaving them on the network.
 

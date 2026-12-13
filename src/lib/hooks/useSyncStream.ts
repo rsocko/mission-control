@@ -85,6 +85,21 @@ const SYNC_RECONNECT_BASE_MS = 3_000;
 const SYNC_RECONNECT_MAX_MS = 30_000;
 const SYNC_RESUME_CHECK_MS = 30_000;
 const SYNC_SLEEP_GAP_MS = 90_000;
+const SYNC_TOAST_IDS = {
+  message: 'mc-sync-message',
+  success: 'mc-sync-success',
+  error: 'mc-sync-error',
+};
+
+function notifySync(
+  kind: 'message' | 'success' | 'error',
+  message: Parameters<typeof toast>[0],
+  duration?: number,
+) {
+  if (document.visibilityState === 'hidden' || !document.hasFocus()) return;
+  const emit = kind === 'message' ? toast : toast[kind];
+  emit(message, { id: SYNC_TOAST_IDS[kind], duration });
+}
 
 /**
  * Hook that manages the actual EventSource connection.
@@ -242,7 +257,7 @@ export function useSyncStreamConnection() {
   }, [pollSyncStatus]);
 
   const connect = useCallback(() => {
-    if (stoppedRef.current || document.visibilityState === 'hidden') return;
+    if (stoppedRef.current || document.visibilityState === 'hidden' || !document.hasFocus()) return;
     if (reconnectTimeoutRef.current) {
       clearTimeout(reconnectTimeoutRef.current);
       reconnectTimeoutRef.current = null;
@@ -322,7 +337,7 @@ export function useSyncStreamConnection() {
             `Found ${data.listCount} lists from `, connectorIcon, connectorName,
           )
         : `Found ${data.listCount} lists`;
-      toast(label, { duration: 3000 });
+      notifySync('message', label, 3000);
     };
 
     const handleListProgress = (e: MessageEvent) => {
@@ -415,13 +430,14 @@ export function useSyncStreamConnection() {
             connectorName,
           )
         : null;
-      toast.success(
+      notifySync(
+        'success',
         createElement('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' as const } },
           '✅ Sync complete',
           sourceLabel && createElement('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 4 } }, '(', sourceLabel, ')'),
           ` — ${summary} (${r.totalLists} lists)`,
         ),
-        { duration: 5000 },
+        5000,
       );
     };
 
@@ -464,7 +480,7 @@ export function useSyncStreamConnection() {
             'Sync failed (', connectorIcon, `${connectorName}): ${data.error} [runtime ${release}]`,
           )
         : `Sync failed: ${data.error} [runtime ${release}]`;
-      toast.error(errorMsg, { duration: 5000 });
+      notifySync('error', errorMsg, 5000);
     };
 
     const listen = (type: string, handler: (event: MessageEvent) => void) => {
@@ -473,6 +489,7 @@ export function useSyncStreamConnection() {
         if (
           eventSourceRef.current !== es
           || document.visibilityState === 'hidden'
+          || !document.hasFocus()
           || Date.now() - lastActivityRef.current >= SYNC_SLEEP_GAP_MS
         ) return;
         handler(event as MessageEvent);
@@ -513,6 +530,7 @@ export function useSyncStreamConnection() {
     stoppedRef.current = false;
     lastActivityRef.current = Date.now();
     const suspend = () => {
+      for (const id of Object.values(SYNC_TOAST_IDS)) toast.dismiss(id);
       eventSourceRef.current?.close();
       eventSourceRef.current = null;
       streamConnectedRef.current = false;
@@ -529,7 +547,7 @@ export function useSyncStreamConnection() {
       stopFallbackPolling();
     };
     const resume = () => {
-      if (document.visibilityState === 'hidden' || stoppedRef.current) return;
+      if (document.visibilityState === 'hidden' || !document.hasFocus() || stoppedRef.current) return;
       lastActivityRef.current = Date.now();
       suspend();
       activeProgressesRef.current = {};
@@ -554,17 +572,19 @@ export function useSyncStreamConnection() {
       if (event.persisted) resume();
     };
     document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('blur', suspend);
     window.addEventListener('online', resume);
     window.addEventListener('pageshow', handlePageShow);
-    window.addEventListener('focus', checkForSleep);
+    window.addEventListener('focus', resume);
     const resumeCheck = setInterval(checkForSleep, SYNC_RESUME_CHECK_MS);
     connect();
     return () => {
       stoppedRef.current = true;
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('blur', suspend);
       window.removeEventListener('online', resume);
       window.removeEventListener('pageshow', handlePageShow);
-      window.removeEventListener('focus', checkForSleep);
+      window.removeEventListener('focus', resume);
       clearInterval(resumeCheck);
       suspend();
     };
@@ -620,7 +640,7 @@ export function useSyncStreamConnection() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
-        toast.error(`Sync failed: ${data.error || res.statusText}`);
+        notifySync('error', `Sync failed: ${data.error || res.statusText}`);
         if (!joiningExistingSync) {
           knownSyncingRef.current = false;
           setProgress((prev) => ({ ...initialProgress, refetchKey: prev.refetchKey }));
@@ -635,9 +655,7 @@ export function useSyncStreamConnection() {
       const data = await res.json().catch(() => ({ results: [] }));
       const results = data.results ?? [];
       if (results.length === 0) {
-        toast('No sources configured — add a connector in Settings to sync tasks', {
-          duration: 4000,
-        });
+        notifySync('message', 'No sources configured — add a connector in Settings to sync tasks', 4000);
         if (!joiningExistingSync) {
           knownSyncingRef.current = false;
           setProgress((prev) => ({ ...initialProgress, refetchKey: prev.refetchKey }));
@@ -653,7 +671,7 @@ export function useSyncStreamConnection() {
       // sync:complete, so we just dispatch the refresh event here.
       window.dispatchEvent(new CustomEvent('mission-control:sync-complete'));
     } catch {
-      toast.error('Sync request failed — check your connection');
+      notifySync('error', 'Sync request failed — check your connection');
       if (!joiningExistingSync) {
         knownSyncingRef.current = false;
         setProgress((prev) => ({ ...initialProgress, refetchKey: prev.refetchKey }));

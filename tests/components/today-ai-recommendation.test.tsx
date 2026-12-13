@@ -46,4 +46,73 @@ describe('AIRecommendation', () => {
       '/notifications',
     );
   });
+
+  it('opens each recommended task through the existing detail selection without navigating', () => {
+    const onSelectTask = vi.fn();
+    render(
+      <AIRecommendation
+        recommendation={'1. [First](/tasks/task-1)\n2. [Second](/tasks/task%2F2)\n3. [Third](/tasks/task-3)'}
+        onDismiss={vi.fn()}
+        onSelectTask={onSelectTask}
+      />,
+    );
+
+    for (const title of ['First', 'Second', 'Third']) {
+      expect(fireEvent.click(screen.getByRole('link', { name: title }))).toBe(false);
+    }
+    expect(onSelectTask.mock.calls).toEqual([['task-1'], ['task/2'], ['task-3']]);
+  });
+
+  it('preserves notification and modified-click navigation', () => {
+    const onSelectTask = vi.fn();
+    render(
+      <AIRecommendation
+        recommendation={'[Task](/tasks/task-1)\n\n[Notifications](/notifications)'}
+        onDismiss={vi.fn()}
+        onSelectTask={onSelectTask}
+      />,
+    );
+
+    expect(fireEvent.click(screen.getByRole('link', { name: 'Notifications' }))).toBe(true);
+    for (const modifier of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey']) {
+      expect(fireEvent.click(screen.getByRole('link', { name: 'Task' }), { [modifier]: true })).toBe(true);
+    }
+    expect(onSelectTask).not.toHaveBeenCalled();
+  });
+
+  it('does not make invented model URLs clickable, including GFM autolinks', () => {
+    render(
+      <AIRecommendation
+        recommendation={String.raw`[Invented task](https://your.link/to/task)
+
+https://your.link/to/task
+
+Escaped \[task\]\(https://your\.link/to/task\)
+
+[Unrelated route](/settings)`}
+        onDismiss={vi.fn()}
+        onSelectTask={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Invented task')).not.toHaveAttribute('href');
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('handles a malformed task ID without throwing or opening a different task', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const onSelectTask = vi.fn();
+    render(
+      <AIRecommendation
+        recommendation="[Task](/tasks/%E0%A4)"
+        onDismiss={vi.fn()}
+        onSelectTask={onSelectTask}
+      />,
+    );
+
+    expect(fireEvent.click(screen.getByRole('link', { name: 'Task' }))).toBe(false);
+    expect(onSelectTask).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith('Invalid task link in AI recommendation', expect.any(URIError));
+    warn.mockRestore();
+  });
 });

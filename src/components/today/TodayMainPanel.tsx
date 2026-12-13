@@ -681,6 +681,7 @@ export function TodayMainPanel({
           <AIRecommendation
             recommendation={whatsNextResult}
             onDismiss={() => onSetWhatsNextResult(null)}
+            onSelectTask={onSelectTask}
           />
         )}
 

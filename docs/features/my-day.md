@@ -79,6 +79,7 @@ Cancelled tasks already associated with the day appear in a separate collapsed s
 
 ### AI Features
 - **What's Next** — AI analyzes remaining tasks, energy level, and time to suggest the optimal next task
+- Recommended task titles open the existing task detail panel without leaving My Day. Task links are built by the application from validated recommendation task IDs, not AI-generated URLs; notification review keeps its own destination.
 - **Plan My Day** — AI generates a full day plan with time allocations and ordering
 - **Day Plan** — Rendered as an actionable plan you can accept or modify
 

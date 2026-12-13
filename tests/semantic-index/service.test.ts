@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SemanticIndexService } from '@/lib/semantic-index/service';
 import type { SemanticIntent } from '@/lib/semantic-index/contracts';
 import {
@@ -19,10 +19,13 @@ describe('SemanticIndexService', () => {
   let harness: SemanticHarness;
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-09-04T12:00:00.000Z'));
     harness = createSemanticHarness();
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     harness.close();
   });
 
@@ -665,6 +668,26 @@ describe('SemanticIndexService', () => {
       const vector = await harness.repository.getVector(identity.id, 'alert', 'alert-1');
       expect(document?.retainUntil).toBe('2026-12-01T00:00:00.000Z');
       expect(vector?.expiresAt).toBe('2026-12-01T00:00:00.000Z');
+    });
+
+    it.each([
+      '2026-12-01T00:00:00.000Z',
+      '2026-12-01T00:00:00.001Z',
+    ])('tombstones expired alerts before embedding at %s', async (now) => {
+      vi.setSystemTime(new Date(now));
+      harness.source.putAlert(alertFixture({ expiresAt: '2026-12-01T00:00:00.000Z' }));
+      const identity = await bootstrap();
+      const embeddingCalls = harness.embeddings.calls.length;
+      await harness.service.publish({
+        kind: 'upsert', entityType: 'alert', entityId: 'alert-1', indexId: identity.id,
+      });
+      const outcome = await harness.service.processIntent(
+        await claimOne(identity.id), { owner: OWNER },
+      );
+
+      expect(outcome).toMatchObject({ status: 'succeeded', outcome: 'missing' });
+      expect(harness.embeddings.calls).toHaveLength(embeddingCalls);
+      expect(await harness.repository.getVector(identity.id, 'alert', 'alert-1')).toBeNull();
     });
 
     it('passes the document sensitivity and connector source to the provider', async () => {

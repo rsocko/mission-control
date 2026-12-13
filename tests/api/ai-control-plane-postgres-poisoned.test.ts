@@ -108,6 +108,8 @@ vi.mock('ai', () => ({
 
 describe('poisoned-SQLite PostgreSQL AI control-plane routes', () => {
   beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-09-04T12:00:00.000Z'));
     resetProcessRuntimeRegistries();
     vi.clearAllMocks();
     mocks.calls.length = 0;
@@ -163,6 +165,7 @@ describe('poisoned-SQLite PostgreSQL AI control-plane routes', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     resetProcessRuntimeRegistries();
     delete process.env.MC_DATABASE_BACKEND;
     delete process.env.AI_HOUSTON_MEMORY_ENABLED;
@@ -272,5 +275,19 @@ describe('poisoned-SQLite PostgreSQL AI control-plane routes', () => {
       }),
       context,
     )).resolves.toHaveProperty('status', 200);
+  });
+
+  it.each([
+    ['2026-11-30T23:59:59.999Z', 200],
+    ['2026-12-01T00:00:00.000Z', 404],
+    ['2026-12-01T00:00:00.001Z', 404],
+  ])('serves memory at %s with status %i', async (now, status) => {
+    vi.setSystemTime(new Date(now));
+    const itemRoute = await import('@/app/api/ai/memories/[id]/route');
+
+    await expect(itemRoute.GET(
+      new Request(`http://localhost/api/ai/memories/${mocks.memory.id}`),
+      { params: Promise.resolve({ id: mocks.memory.id }) },
+    )).resolves.toHaveProperty('status', status);
   });
 });

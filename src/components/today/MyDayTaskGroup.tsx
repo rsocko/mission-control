@@ -23,7 +23,7 @@ export function MyDayTaskGroup({ label, count, children }: MyDayTaskGroupProps) 
           size={14}
           className={`text-[var(--text-muted)] transition-transform duration-150 ${!collapsed ? 'rotate-90' : ''}`}
         />
-        <span className="text-sm font-bold tracking-wide text-[var(--accent-400)] uppercase">{label}</span>
+        <span className="text-sm font-semibold text-[var(--text-primary)]">{label}</span>
         <span className="text-xs text-[var(--text-muted)]">({count})</span>
       </button>
       {!collapsed && (

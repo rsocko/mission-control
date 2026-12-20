@@ -269,10 +269,10 @@ describe('GET /api/my-day suggestions', () => {
     expect(body.suggestions.aiRecommended[0]?.id).toBe('top-too-old-for-recent');
     expect(body.suggestions.recentlyAdded.map(({ id }) => id)).toContain('top-today');
     expect(body.suggestions.carriedForward.map(({ id }) => id)).toContain('top-carried');
-    expect(body.suggestions.repeatedlyRescheduled).toContainEqual(expect.objectContaining({
-      id: 'top-rescheduled',
-      pushCount: 4,
-    }));
+    expect(body.suggestions.repeatedlyRescheduled.map(({ id }) => id))
+      .not.toContain('top-rescheduled');
+    expect(body.suggestions.needsAttention.map(({ id }) => id)).toContain('top-carried');
+    expect(body.suggestions.needsAttention.map(({ id }) => id)).not.toContain('top-rescheduled');
 
     const suggestedIds = Object.values(body.suggestions)
       .flat()
@@ -334,6 +334,61 @@ describe('GET /api/my-day suggestions', () => {
       'http://localhost/api/my-day?date=2026-02-31',
     ));
     expect(invalidDateResponse.status).toBe(400);
+  });
+
+  it('combines attention reasons once and excludes future-dated tasks', async () => {
+    const timestamp = '2026-08-04T12:00:00.000Z';
+    const ids = ['attention-overlap', 'attention-future', 'attention-scheduled'];
+    await db.insert(schema.tasks).values(ids.map((id) => ({
+      id,
+      sourceId: id,
+      connectorType: 'local',
+      connectorInstanceId: 'local',
+      title: id,
+      status: 'todo',
+      priority: 'none',
+      dueDate: id === 'attention-future' ? '2026-08-06' : null,
+      pushCount: 3,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      lastSyncedAt: timestamp,
+    })));
+    await db.insert(schema.taskSchedules).values({
+      taskId: 'attention-scheduled',
+      scheduledDate: '2026-08-06',
+      isTimeBlocked: true,
+    });
+    await db.insert(schema.myDayItems).values(ids.flatMap((id) =>
+      ['2026-08-01', '2026-08-02', '2026-08-03'].map((date) => ({
+        id: `${id}-${date}`,
+        taskId: id,
+        date,
+        order: 0,
+        addedAt: timestamp,
+      })),
+    ));
+    const insertSignal = sqlite.prepare(`
+      INSERT INTO task_history_events (
+        task_id, event_type, occurred_at, recorded_at, provenance
+      ) VALUES (?, 'due_date_pushed', ?, ?, 'test')
+    `);
+    for (const id of ids) insertSignal.run(id, timestamp, timestamp);
+
+    const response = await getMyDay(new Request('http://localhost/api/my-day?date=2026-08-05'));
+    const body = await response.json() as {
+      suggestions: { needsAttention: Array<{ id: string; attentionReasons: string[] }> };
+    };
+    const matches = body.suggestions.needsAttention.filter(({ id }) => id === 'attention-overlap');
+    expect(matches).toHaveLength(1);
+    expect(matches[0].attentionReasons).toEqual([
+      '1 recent planning friction signal',
+      'Rescheduled 3 times',
+      'On My Day at least 3 times',
+    ]);
+    expect(body.suggestions.needsAttention.map(({ id }) => id))
+      .not.toContain('attention-future');
+    expect(body.suggestions.needsAttention.map(({ id }) => id))
+      .not.toContain('attention-scheduled');
   });
 
   it('hides a task only from AI recommendations for the selected date', async () => {

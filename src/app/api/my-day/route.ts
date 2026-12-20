@@ -58,7 +58,7 @@ function addDays(date: string, days: number): string {
 /**
  * GET /api/my-day — Get today's items with full task details + tags
  * Also returns grouped suggestions (yesterday, recentlyDue, overdue, dueToday,
- * dueThisWeek, highPriority, aiRecommended, recentlyAdded, carriedForward)
+ * dueThisWeek, highPriority, aiRecommended, recentlyAdded, needsAttention)
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -156,7 +156,38 @@ export async function GET(request: Request) {
       };
     }
 
+    type AttentionTask = ReturnType<typeof pickSuggestionFields> & {
+      attentionReasons: string[];
+      planningSignalCount?: number;
+    };
+    const attention = new Map<string, AttentionTask>();
+    function addAttention(task: SuggestionRecord, reason: string, planningSignalCount?: number) {
+      let entry = attention.get(task.id);
+      if (!entry) {
+        entry = { ...pickSuggestionFields(task), attentionReasons: [] };
+        attention.set(task.id, entry);
+      }
+      entry.attentionReasons.push(reason);
+      if (planningSignalCount !== undefined) entry.planningSignalCount = planningSignalCount;
+    }
+
+    for (const task of [...suggestionGroups.planningSignals]
+      .sort((left, right) => right.planningSignalCount - left.planningSignalCount)) {
+      addAttention(
+        task,
+        `${task.planningSignalCount} recent planning friction ${task.planningSignalCount === 1 ? 'signal' : 'signals'}`,
+        task.planningSignalCount,
+      );
+    }
+    for (const task of suggestionGroups.repeatedlyRescheduled) {
+      addAttention(task, `Rescheduled ${task.pushCount} times`);
+    }
+    for (const task of suggestionGroups.carriedForward) {
+      addAttention(task, `On My Day at least ${CARRIED_FORWARD_MINIMUM} times`);
+    }
+
     const shapedGroups = {
+      needsAttention: [...attention.values()],
       planningSignals: suggestionGroups.planningSignals
         .map((task) => ({
           ...pickSuggestionFields(task),

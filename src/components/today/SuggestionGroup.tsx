@@ -286,7 +286,7 @@ function SuggestionRow({
             <span className="flex items-center gap-2">
               {task.dueDate && <span className={`text-xs ${styles.header}`}>due {formatDueDate(task.dueDate)}</span>}
               <TaskBlockedBadge status={task.status} microStatus={task.microStatus} />
-              {(task.pushCount ?? 0) >= 2 && (
+              {!task.attentionReasons && (task.pushCount ?? 0) >= 2 && (
                 <span
                   className="inline-flex items-center gap-0.5 text-xs text-amber-400"
                   title={`Rescheduled ${task.pushCount ?? 0} times`}
@@ -294,7 +294,7 @@ function SuggestionRow({
                   <RotateCcw size={9} aria-hidden="true" /> {task.pushCount ?? 0}
                 </span>
               )}
-              {(task.planningSignalCount ?? 0) > 0 && (
+              {!task.attentionReasons && (task.planningSignalCount ?? 0) > 0 && (
                 <span
                   className="inline-flex items-center gap-0.5 text-xs text-rose-400"
                   title={`${task.planningSignalCount ?? 0} planning friction signals`}
@@ -303,6 +303,11 @@ function SuggestionRow({
                 </span>
               )}
             </span>
+            {task.attentionReasons && (
+              <span className="block text-xs text-[var(--text-secondary)]">
+                {task.attentionReasons.join(' · ')}
+              </span>
+            )}
           </span>
         </button>
         <Tooltip content="Add to My Day">

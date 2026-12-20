@@ -81,6 +81,14 @@ both branches. Facets come from the authoritative search domain rather than only
 the returned top-k rows. Overlapping task syntax should reuse the canonical task
 filter grammar.
 
+For ordinary task and notification searches, all keywords must match, in any
+order; each can match the beginning of an indexed word, including across fields.
+Double quotes search for a phrase. PostgreSQL uses English stemming and ignores
+English stop words, while SQLite uses its FTS5 tokenizer; accents and punctuation
+can therefore behave differently. Boolean syntax is not a cross-backend contract.
+Desktop hides completed tasks by default and exposes a one-click control to
+include them; mobile includes completed tasks unless filtered.
+
 Ranking guarantees:
 
 1. exact title keyword match

@@ -1437,8 +1437,7 @@ export async function GET(
         recurrence: detail.schedule?.recurrence ?? legacyRecurrence,
         recurrenceMode: detail.schedule?.recurrenceMode ?? 'schedule',
         sourceRecurrenceWrite: {
-          available: process.env.MC_ENABLE_MICROSOFT_TODO_SOURCE_RECURRENCE_WRITES === 'true'
-            && task.connectorType === 'microsoft-todo'
+          available: task.connectorType === 'microsoft-todo'
             && connectorEnabled
             && !task.isChecklistItem
             && !task.sourceId.startsWith('local:')

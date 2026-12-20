@@ -19,6 +19,7 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import db, { runTransaction } from '@/db';
 import * as schema from '@/db/schema';
 import { taskTimeActivities } from '@/db/schema/tasks';
+import { SOURCE_RECURRENCE_PENDING, sourceRecurrenceFenceAllows } from '@/lib/recurrence/source-write-operation';
 import {
   mergeInboxListEntries,
   parseConfiguredInboxListEntries,
@@ -3726,6 +3727,9 @@ class SqliteTaskMutationRepository implements TaskMutationRepository {
         .where(eq(tasks.id, request.taskId)).get();
       if (!current) return { kind: 'not-found' } as const;
       const currentTask = toMoveTaskRow(current);
+      if (!sourceRecurrenceFenceAllows(currentTask, request.patch, request.sourceRecurrenceFence)) {
+        return { kind: 'revision-conflict', currentUpdatedAt: currentTask.updatedAt } as const;
+      }
       if (currentTask.updatedAt !== request.expectedUpdatedAt) {
         return { kind: 'revision-conflict', currentUpdatedAt: currentTask.updatedAt } as const;
       }
@@ -4051,7 +4055,8 @@ class SqliteTaskRemovalRepository implements TaskRemovalRepository {
       const current = tx.select(MOVE_TASK_COLUMNS).from(tasks)
         .where(eq(tasks.id, input.taskId)).get();
       if (!current) return { kind: 'not-found' } as const;
-      if (String(current.updatedAt) !== input.expectedUpdatedAt) {
+      if (String(current.updatedAt) !== input.expectedUpdatedAt
+        || current.syncStatus === SOURCE_RECURRENCE_PENDING) {
         return {
           kind: 'revision-conflict',
           currentUpdatedAt: String(current.updatedAt),
@@ -4319,6 +4324,7 @@ class SqliteWriteThroughTaskMoveRepository implements WriteThroughTaskMoveReposi
         eq(tasks.sourceId, request.expectedSourceId),
         eq(tasks.connectorInstanceId, request.expectedSourceConnectorInstanceId),
         eq(tasks.syncStatus, request.expectedSyncStatus),
+        ne(tasks.syncStatus, SOURCE_RECURRENCE_PENDING),
       )).run();
       return result.changes === 1;
     });
@@ -5896,6 +5902,21 @@ class SqliteTaskOrganizationRepository implements TaskOrganizationRepository {
       sourceListId: tasks.sourceListId,
     }).from(tasks).where(eq(tasks.id, taskId)).limit(1);
     return row ?? null;
+  }
+
+  async findTaskMoveToListBySource(connectorInstanceId: string, sourceId: string): Promise<TaskMoveToListTaskRow | null> {
+    const rows = await this.database.select({
+      id: tasks.id,
+      sourceId: tasks.sourceId,
+      connectorType: tasks.connectorType,
+      connectorInstanceId: tasks.connectorInstanceId,
+      sourceListId: tasks.sourceListId,
+    }).from(tasks).where(and(
+      eq(tasks.connectorInstanceId, connectorInstanceId),
+      eq(tasks.sourceId, sourceId),
+      isNull(tasks.deletedAt),
+    )).limit(2);
+    return rows.length === 1 ? rows[0] : null;
   }
 
   async finalizeTaskMoveToList(input: {

@@ -941,6 +941,7 @@ class PostgresScoutReconciliationRepository implements ScoutReconciliationReposi
     return run(client, `
       UPDATE tasks SET ${assignments}
       WHERE id = $${entries.length + 1} AND status = ANY($${entries.length + 2}::text[])
+        AND sync_status <> 'source_recurrence_pending'
     `, [...entries.map(([, value]) => value), taskId, [...expectedStatuses]]);
   }
 

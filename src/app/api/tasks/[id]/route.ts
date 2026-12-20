@@ -53,6 +53,7 @@ import {
   GitHubUnknownWriteOutcomeError,
 } from '@/lib/external-identities';
 import { getTaskCorePersistence } from '@/lib/tasks/core/runtime';
+import { SOURCE_LIST_MOVE_OPERATION_KEY, SOURCE_RECURRENCE_PENDING } from '@/lib/recurrence/source-write-operation';
 import type {
   TaskCoreTaskPatch,
   TaskCoreTaskRow,
@@ -1435,6 +1436,28 @@ export async function GET(
         estimatedDuration: detail.schedule?.estimatedDuration ?? null,
         recurrence: detail.schedule?.recurrence ?? legacyRecurrence,
         recurrenceMode: detail.schedule?.recurrenceMode ?? 'schedule',
+        sourceRecurrenceWrite: {
+          available: process.env.MC_ENABLE_MICROSOFT_TODO_SOURCE_RECURRENCE_WRITES === 'true'
+            && task.connectorType === 'microsoft-todo'
+            && connectorEnabled
+            && !task.isChecklistItem
+            && !task.sourceId.startsWith('local:')
+            && parsedRecurrence.status === 'canonical'
+            && parsedRecurrence.rule?.source.owner === 'connector'
+            && parsedRecurrence.rule.source.support.status === 'supported'
+            && typeof task.metadata.graphLastModifiedDateTime === 'string'
+            && task.syncStatus === 'synced'
+            && task.status !== 'done'
+            && task.status !== 'cancelled',
+          pending: task.syncStatus === SOURCE_RECURRENCE_PENDING
+            && task.metadata[SOURCE_LIST_MOVE_OPERATION_KEY] === undefined,
+        },
+        sourceListMovePending: task.syncStatus === SOURCE_RECURRENCE_PENDING
+          && task.metadata[SOURCE_LIST_MOVE_OPERATION_KEY] !== undefined,
+        sourceListMoveRecoverable: task.syncStatus === SOURCE_RECURRENCE_PENDING
+          && typeof task.metadata[SOURCE_LIST_MOVE_OPERATION_KEY] === 'object'
+          && task.metadata[SOURCE_LIST_MOVE_OPERATION_KEY] !== null
+          && Reflect.get(task.metadata[SOURCE_LIST_MOVE_OPERATION_KEY], 'phase') === 'reserved',
         recurrenceControl: parsedRecurrence.status === 'invalid'
           || (
             parsedRecurrence.status === 'legacy'

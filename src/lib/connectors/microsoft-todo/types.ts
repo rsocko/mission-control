@@ -11,6 +11,7 @@ export interface GraphTodoList {
 
 export interface GraphTodoTask {
   id: string;
+  '@odata.etag'?: string;
   title: string;
   body?: { content: string; contentType: string };
   status: string;
@@ -19,6 +20,8 @@ export interface GraphTodoTask {
   lastModifiedDateTime: string;
   completedDateTime?: { dateTime: string; timeZone: string };
   dueDateTime?: { dateTime: string; timeZone: string };
+  reminderDateTime?: { dateTime: string; timeZone: string };
+  isReminderOn?: boolean;
   categories?: string[];
   hasAttachments?: boolean;
   checklistItems?: GraphChecklistItem[];
@@ -28,6 +31,7 @@ export interface GraphTodoTask {
       type: string;
       interval: number;
       daysOfWeek?: string[];
+      firstDayOfWeek?: string;
       dayOfMonth?: number;
       month?: number;
     };

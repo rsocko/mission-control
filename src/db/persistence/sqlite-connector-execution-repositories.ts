@@ -186,7 +186,7 @@ function updateTask(
   if (entries.length === 0) return 0;
   const assignments = entries.map(([key]) => `${TASK_UPDATE_COLUMNS[key]} = ?`).join(', ');
   const params = entries.map(([key, value]) => sqliteTaskValue(key, value));
-  return database.prepare(`UPDATE tasks SET ${assignments} WHERE id = ? ${suffix}`)
+  return database.prepare(`UPDATE tasks SET ${assignments} WHERE id = ? AND sync_status <> 'source_recurrence_pending' ${suffix}`)
     .run(...params, taskId, ...suffixParams).changes;
 }
 
@@ -255,7 +255,8 @@ function convertTaskTreeToLocal(
             source_id AS sourceId,
             connector_type AS connectorType,
             connector_instance_id AS connectorInstanceId,
-            metadata
+            metadata,
+            sync_status AS syncStatus
           FROM tasks
           WHERE id = ?
         `).get(id) as {
@@ -264,8 +265,12 @@ function convertTaskTreeToLocal(
           connectorType: string;
           connectorInstanceId: string;
           metadata: unknown;
+          syncStatus: string;
         } | undefined;
         if (!task) return;
+        if (task.syncStatus === 'source_recurrence_pending') {
+          throw new Error('Resolve the pending source recurrence update before changing task ownership');
+        }
         const children = database.prepare('SELECT id FROM tasks WHERE parent_id = ?')
           .all(id) as Array<{ id: string }>;
         database.prepare(`
@@ -305,6 +310,16 @@ function convertTaskTreeToLocal(
 
 function deleteTaskTree(database: SqliteDatabase, taskId: string): void {
     immediate(database, () => {
+      const reserved = database.prepare(`
+        WITH RECURSIVE tree(id) AS (
+          SELECT id FROM tasks WHERE id = ?
+          UNION
+          SELECT child.id FROM tasks child JOIN tree ON child.parent_id = tree.id
+        )
+        SELECT 1 FROM tasks JOIN tree ON tasks.id = tree.id
+        WHERE tasks.sync_status = 'source_recurrence_pending' LIMIT 1
+      `).get(taskId);
+      if (reserved) throw new Error('Resolve the pending source recurrence update before deleting the task');
       deleteTaskTreeWithCanonicalCleanup(database, taskId, new Set());
     });
 }
@@ -795,7 +810,7 @@ export function createSqliteConnectorExecutionRepositories(
       },
 
       async updateTaskSourceId(taskId, sourceId) {
-        return database.prepare('UPDATE tasks SET source_id = ? WHERE id = ?')
+        return database.prepare("UPDATE tasks SET source_id = ? WHERE id = ? AND sync_status <> 'source_recurrence_pending'")
           .run(sourceId, taskId).changes === 1;
       },
 
@@ -923,7 +938,7 @@ export function createSqliteConnectorExecutionRepositories(
               completed_at = ?,
               sync_status = 'synced',
               last_synced_at = ?
-          WHERE id = ? AND status = ?
+          WHERE id = ? AND status = ? AND sync_status <> 'source_recurrence_pending'
         `).run(
           input.status,
           input.completedAt,
@@ -1032,7 +1047,8 @@ export function createSqliteConnectorExecutionRepositories(
 
       async markPendingPush(taskId) {
         return database.prepare(`
-          UPDATE tasks SET sync_status = 'pending_push' WHERE id = ?
+          UPDATE tasks SET sync_status = 'pending_push'
+          WHERE id = ? AND sync_status <> 'source_recurrence_pending'
         `).run(taskId).changes === 1;
       },
 

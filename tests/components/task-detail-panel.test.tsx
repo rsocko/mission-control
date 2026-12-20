@@ -137,6 +137,35 @@ afterEach(() => {
 });
 
 describe('TaskDetailPanel redesigned presentations', () => {
+  it('releases a move that was reserved but never dispatched', async () => {
+    let pending = true;
+    const fetchMock = vi.fn((input: string | URL | Request) => {
+      const url = String(input);
+      if (url === '/api/tasks/task-1/move-to-list') {
+        pending = false;
+        return json({ status: 'not-dispatched' });
+      }
+      if (url === '/api/tasks/task-1') {
+        return json({ task: {
+          ...task, connectorType: 'microsoft-todo', sourceId: 'old:task',
+          syncStatus: pending ? 'source_recurrence_pending' : 'synced',
+          sourceListMovePending: pending, sourceListMoveRecoverable: pending,
+        } });
+      }
+      return json({});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onUpdate = vi.fn();
+    renderPanel({ taskId: 'task-1', onClose: vi.fn(), onUpdate });
+    fireEvent.click(await screen.findByRole('button', { name: 'Check move outcome' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/tasks/task-1/move-to-list',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ action: 'reconcile' }) }),
+    ));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Check move outcome' })).not.toBeInTheDocument());
+    expect(onUpdate).toHaveBeenCalledOnce();
+  });
+
   it.each(['panel', 'dialog'] as const)('shows linked GitHub PRs in %s mode', async (mode) => {
     vi.stubGlobal('fetch', vi.fn((input: string | URL | Request) => {
       const url = String(input);

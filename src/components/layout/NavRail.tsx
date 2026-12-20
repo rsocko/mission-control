@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useNavRailPrefs } from '@/lib/hooks/useNavRailPrefs';
+import { useHistoryParamSelection } from '@/lib/hooks/useHistoryParamSelection';
 import {
   getSyncIconPreference,
   resolveSyncIconVariant,
@@ -191,6 +192,13 @@ export function NavRail({
   onShowSyncBannerChange,
 }: NavRailProps) {
   const pathname = usePathname();
+  const [selectedTaskId] = useHistoryParamSelection('taskId');
+  const allTasksHref = pathname === '/today' && selectedTaskId
+    ? `/all-tasks?taskId=${encodeURIComponent(selectedTaskId)}`
+    : '/all-tasks';
+  const todayHref = pathname === '/all-tasks' && selectedTaskId
+    ? `/today?taskId=${encodeURIComponent(selectedTaskId)}`
+    : '/today';
   const { pinned, togglePinned } = useNavRailPrefs();
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -374,6 +382,7 @@ export function NavRail({
           icon={Icon}
           iconColor={item.iconColor}
           open={taskMenuOpen}
+          href={allTasksHref}
           onNavigate={handleMenuNavigate}
           onOpenChange={setTaskMenuOpen}
         />
@@ -405,7 +414,7 @@ export function NavRail({
     return (
       <Tooltip key={item.href} content={item.label} placement="right" disabled={expanded}>
         <Link
-          href={item.href}
+          href={item.href === '/today' ? todayHref : item.href}
           aria-current={active ? 'page' : undefined}
           className={cn(
             'relative mx-2 flex h-10 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--surface-1)]',

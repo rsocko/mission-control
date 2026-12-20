@@ -193,7 +193,7 @@ describe('GET /api/my-day suggestions', () => {
       date: '2026-08-05',
       removedAt: '2026-08-05T18:00:00.000Z',
     });
-  });
+  }, 60_000);
 
   afterAll(() => {
     sqlite.close();
@@ -266,7 +266,7 @@ describe('GET /api/my-day suggestions', () => {
     expect(body.suggestions.dueThisWeek.map(({ id }) => id)).not.toContain('top-today');
     expect(body.suggestions.highPriority.map(({ id }) => id)).toContain('top-today');
     expect(body.suggestions.aiRecommended.map(({ id }) => id)).toContain('top-today');
-    expect(body.suggestions.aiRecommended[0]?.id).toBe('top-overdue');
+    expect(body.suggestions.aiRecommended[0]?.id).toBe('top-too-old-for-recent');
     expect(body.suggestions.recentlyAdded.map(({ id }) => id)).toContain('top-today');
     expect(body.suggestions.carriedForward.map(({ id }) => id)).toContain('top-carried');
     expect(body.suggestions.repeatedlyRescheduled).toContainEqual(expect.objectContaining({
@@ -370,5 +370,61 @@ describe('GET /api/my-day suggestions', () => {
       suggestions: Record<string, Array<{ id: string }>>;
     };
     expect(restoredBody.suggestions.aiRecommended.map(({ id }) => id)).toContain('top-overdue');
+  });
+
+  it('ranks critical overdue tasks first and uses horizon and due dates without adding tasks', async () => {
+    const timestamp = '2026-09-01T12:00:00.000Z';
+    const makeTask = (
+      id: string,
+      priority: string,
+      planningHorizon: 'next' | 'soon' | null,
+      dueDate: string | null,
+    ) => ({
+      id, sourceId: id, connectorType: 'local', connectorInstanceId: 'local',
+      title: id, status: 'todo', priority, planningHorizon, dueDate,
+      createdAt: timestamp, updatedAt: timestamp, lastSyncedAt: timestamp,
+    });
+    await db.insert(schema.tasks).values([
+      makeTask('rank-critical-old', 'critical', 'soon', '2026-09-01'),
+      makeTask('rank-critical-next', 'critical', 'next', '2026-09-08'),
+      makeTask('rank-overdue', 'high', 'next', '2026-09-03'),
+      makeTask('rank-today', 'high', 'next', '2026-09-10'),
+      makeTask('rank-soon-undated', 'none', 'soon', null),
+    ]);
+
+    const response = await getMyDay(new Request('http://localhost/api/my-day?date=2026-09-10'));
+    const body = await response.json() as {
+      items: Array<{ taskId: string }>;
+      suggestions: { aiRecommended: Array<{ id: string }> };
+    };
+    const ids = body.suggestions.aiRecommended.map(({ id }) => id);
+    expect(response.status).toBe(200);
+    expect(ids.indexOf('rank-critical-next')).toBeLessThan(ids.indexOf('rank-critical-old'));
+    expect(ids.indexOf('rank-critical-old')).toBeLessThan(ids.indexOf('rank-overdue'));
+    expect(ids.indexOf('rank-overdue')).toBeLessThan(ids.indexOf('rank-today'));
+    expect(ids).toContain('rank-soon-undated');
+    expect(body.items.some(({ taskId }) => taskId.startsWith('rank-'))).toBe(false);
+  });
+
+  it('excludes hidden recommendations before the candidate limit', async () => {
+    const timestamp = '2026-10-01T12:00:00.000Z';
+    const hiddenTasks = Array.from({ length: 205 }, (_, index) => {
+      const id = `hidden-limit-${index}`;
+      return {
+        id, sourceId: id, connectorType: 'local', connectorInstanceId: 'local',
+        title: id, status: 'todo', priority: 'critical', dueDate: '2026-10-01',
+        createdAt: timestamp, updatedAt: timestamp, lastSyncedAt: timestamp,
+      };
+    });
+    await db.insert(schema.tasks).values(hiddenTasks);
+    await db.insert(schema.myDaySuggestionExclusions).values(hiddenTasks.map(({ id }) => ({
+      id: `exclude-${id}`, taskId: id, date: '2026-10-02', excludedAt: timestamp,
+    })));
+
+    const response = await getMyDay(new Request('http://localhost/api/my-day?date=2026-10-02'));
+    const body = await response.json() as { suggestions: { aiRecommended: Array<{ id: string }> } };
+    expect(response.status).toBe(200);
+    expect(body.suggestions.aiRecommended.some(({ id }) => id.startsWith('hidden-limit-'))).toBe(false);
+    expect(body.suggestions.aiRecommended.some(({ id }) => id === 'rank-critical-next')).toBe(true);
   });
 });

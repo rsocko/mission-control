@@ -71,6 +71,38 @@ function replanningGroups(): SuggestionGroups {
 }
 
 describe('MobileSuggestions pagination', () => {
+  it('uses a neutral style for adjacent same-color visible groups', () => {
+    const groups = {
+      ...suggestionGroups([]),
+      yesterday: [suggestion(1)],
+      recentlyDue: [suggestion(2)],
+    };
+    const view = render(
+      <MobileSuggestions
+        suggestions={groups}
+        onAddToDay={vi.fn()}
+        onCompleteTask={vi.fn()}
+        onSelectTask={vi.fn()}
+        completingIds={new Set()}
+        initialExpanded
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: "Yesterday's Incomplete (1)" }).className).toContain('bg-amber-900/20');
+    expect(screen.getByRole('button', { name: 'Recently Due (1)' }).className).toContain('bg-[var(--surface-2)]');
+    view.rerender(
+      <MobileSuggestions
+        suggestions={{ ...groups, yesterday: [] }}
+        onAddToDay={vi.fn()}
+        onCompleteTask={vi.fn()}
+        onSelectTask={vi.fn()}
+        completingIds={new Set()}
+        initialExpanded
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Recently Due (1)' }).className).toContain('bg-amber-900/20');
+  });
+
   it('labels the rolling due-date group as Next 7 Days', () => {
     render(
       <MobileSuggestions
@@ -108,8 +140,8 @@ describe('MobileSuggestions pagination', () => {
     expect(screen.queryByRole('button', { name: /Suggestions \(/ })).toBeNull();
   });
 
-  it('refills the three-item shortlist after a suggestion is added', () => {
-    const candidates = [suggestion(1), suggestion(2), suggestion(3), suggestion(4)];
+  it('refills the five-item shortlist after a suggestion is added', () => {
+    const candidates = [1, 2, 3, 4, 5, 6].map(suggestion);
     const view = render(
       <MobileSuggestions
         suggestions={{
@@ -125,7 +157,8 @@ describe('MobileSuggestions pagination', () => {
 
     expect(screen.getByText('Overdue task 1')).toBeTruthy();
     expect(screen.getByText('Overdue task 3')).toBeTruthy();
-    expect(screen.queryByText('Overdue task 4')).toBeNull();
+    expect(screen.getByText('Overdue task 5')).toBeTruthy();
+    expect(screen.queryByText('Overdue task 6')).toBeNull();
 
     view.rerender(
       <MobileSuggestions
@@ -141,7 +174,7 @@ describe('MobileSuggestions pagination', () => {
     );
 
     expect(screen.queryByText('Overdue task 1')).toBeNull();
-    expect(screen.getByText('Overdue task 4')).toBeTruthy();
+    expect(screen.getByText('Overdue task 6')).toBeTruthy();
   });
 
   it('offers Not today for shortlist items', () => {

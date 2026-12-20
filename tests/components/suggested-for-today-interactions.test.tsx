@@ -27,6 +27,36 @@ const task: SuggestionTask = {
 };
 
 describe('SuggestedForToday task interactions', () => {
+  it('shows five suggestions, explains their signals, and expands the list', () => {
+    const tasks = Array.from({ length: 7 }, (_, index) => ({
+      ...task,
+      id: `suggestion-${index}`,
+      title: `Suggestion ${index}`,
+      priority: index === 0 ? 'critical' : 'high',
+      planningHorizon: index === 0 ? 'next' as const : null,
+      dueDate: '2000-01-01',
+    }));
+    render(
+      <TooltipProvider>
+        <SuggestedForToday
+          tasks={tasks}
+          onAdd={vi.fn()}
+          onComplete={vi.fn()}
+          onSelect={vi.fn()}
+          completingIds={new Set()}
+        />
+      </TooltipProvider>,
+    );
+
+    expect(screen.getByText(/Critical priority · \d+ days overdue · Planned for Next/)).toBeTruthy();
+    expect(screen.getByText('Suggestion 4')).toBeTruthy();
+    expect(screen.queryByText('Suggestion 5')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(screen.getByText('Suggestion 6')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+    expect(screen.queryByText('Suggestion 5')).toBeNull();
+  });
+
   it('marks the task complete without opening details', () => {
     const onComplete = vi.fn();
     const onSelect = vi.fn();

@@ -128,8 +128,7 @@ export function isLiveMode(): boolean {
  * Get the configured IANA timezone (e.g. "America/New_York").
  * Falls back to the server's local timezone if not explicitly set.
  */
-export function getTimezone(): string {
-  const settings = readSettings();
+export function getTimezone(settings: AppSettings = readSettings()): string {
   return settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 

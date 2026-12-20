@@ -822,7 +822,7 @@ export function AddTaskModal({
                       id="add-task-list-options"
                       className="absolute z-50 mt-1 flex w-full max-h-64 flex-col overflow-hidden bg-[var(--surface-0)] border border-[var(--border)] rounded-lg shadow-lg"
                     >
-                      <div className="flex items-center gap-2 border-b border-[var(--border)] px-3">
+                      <div className="input-glow flex items-center gap-2 border-b border-[var(--border)] px-3">
                         <Search size={14} aria-hidden="true" className="flex-shrink-0 text-[var(--text-muted)]" />
                         <input
                           type="search"
@@ -830,7 +830,7 @@ export function AddTaskModal({
                           onChange={(e) => setListSearchQuery(e.target.value)}
                           placeholder={isGitHub ? 'Search repositories...' : 'Search lists...'}
                           aria-label={isGitHub ? 'Search repositories' : 'Search lists'}
-                          className="min-h-11 w-full bg-transparent text-base text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] sm:text-xs"
+                          className="min-h-11 w-full bg-transparent text-base text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] sm:text-xs"
                         />
                       </div>
                       <div className="min-h-0 overflow-y-auto py-1">

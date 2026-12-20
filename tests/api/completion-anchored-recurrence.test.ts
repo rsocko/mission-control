@@ -88,6 +88,8 @@ describe('completion-anchored task recurrence', () => {
     sqlite.prepare(
       'UPDATE tasks SET reminder_relative = ?, reminder_due_time = ? WHERE id = ?',
     ).run('1_day_before', '09:00', id);
+    sqlite.prepare('UPDATE tasks SET push_count = 3, snoozed_until = ? WHERE id = ?')
+      .run('2027-01-01T00:00:00.000Z', id);
     const completedSubtaskId = 'completed-subtask';
     const openSubtaskId = 'open-subtask';
     const parent = sqlite.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as Record<string, unknown>;
@@ -173,7 +175,10 @@ describe('completion-anchored task recurrence', () => {
       recurrence_generated_from_task_id: id,
       reminder_relative: '1_day_before',
       reminder_due_time: '09:00',
+      push_count: 0,
+      snoozed_until: null,
     });
+    expect(completedOccurrence?.push_count).toBe(3);
     const completedMetadata = parseTaskMetadataCompat(
       completedOccurrence?.metadata,
     ).metadata as {

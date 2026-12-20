@@ -40,10 +40,10 @@ interface GroupConfig {
 
 const GROUPS: GroupConfig[] = [
   {
-    key: 'planningSignals',
+    key: 'needsAttention',
     title: REPLANNING_SUGGESTION.title,
     icon: <RotateCcw size={16} />,
-    color: 'rose',
+    color: 'orange',
     description: REPLANNING_SUGGESTION.description,
     learnMoreHref: REPLANNING_SUGGESTION.insightsHref,
   },
@@ -69,8 +69,6 @@ const GROUPS: GroupConfig[] = [
   { key: 'dueThisWeek', title: NEXT_7_DAYS_LABEL, icon: <Calendar size={16} />, color: 'cyan', sortable: true },
   { key: 'highPriority', title: 'High Priority', icon: <Flame size={16} />, color: 'orange' },
   { key: 'recentlyAdded', title: 'Recently Added', icon: <Plus size={16} />, color: 'emerald' },
-  { key: 'carriedForward', title: 'Carried Forward', icon: <RotateCcw size={16} />, color: 'rose' },
-  { key: 'repeatedlyRescheduled', title: 'Repeatedly Rescheduled', icon: <CalendarClock size={16} />, color: 'amber' },
 ];
 
 const COLOR_STYLES: Record<string, { header: string; border: string; bg: string }> = {
@@ -344,7 +342,12 @@ function MobileSuggestionAccordion({
                         </span>
                       )}
                       <TaskBlockedBadge status={task.status} microStatus={task.microStatus} className="mt-1" />
-                      {(task.pushCount ?? 0) >= 2 && (
+                      {task.attentionReasons && (
+                        <span className="mt-0.5 block text-xs text-[var(--text-secondary)]">
+                          {task.attentionReasons.join(' · ')}
+                        </span>
+                      )}
+                      {!task.attentionReasons && (task.pushCount ?? 0) >= 2 && (
                         <span className="mt-0.5 block text-xs text-amber-400">
                           Rescheduled {task.pushCount ?? 0} times
                         </span>

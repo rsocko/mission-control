@@ -33,12 +33,14 @@ function renderGroup({
   onAdd = vi.fn<(taskId: string) => void>(),
   description,
   learnMoreHref,
+  suggestion = task,
 }: {
   onSelect?: (taskId: string) => void;
   onComplete?: () => void;
   onAdd?: (taskId: string) => void;
   description?: string;
   learnMoreHref?: string;
+  suggestion?: SuggestionTask;
 } = {}) {
   const actions: TaskContextMenuActions = {
     onComplete,
@@ -56,7 +58,7 @@ function renderGroup({
       <SuggestionGroup
         title="Overdue"
         icon={<History size={12} />}
-        tasks={[task]}
+        tasks={[suggestion]}
         color="red"
         onAdd={onAdd}
         onComplete={() => onComplete()}
@@ -83,6 +85,18 @@ describe('SuggestionGroup task interactions', () => {
     fireEvent.click(screen.getByText('Suggested task'));
 
     expect(onSelect).toHaveBeenCalledWith('task-1');
+  });
+
+  it('shows all attention reasons on the desktop task row', () => {
+    renderGroup({
+      suggestion: {
+        ...task,
+        attentionReasons: ['1 recent planning friction signal', 'Rescheduled 3 times'],
+      },
+    });
+
+    expect(screen.getByText('1 recent planning friction signal · Rescheduled 3 times'))
+      .toBeInTheDocument();
   });
 
   it('uses a single spacing step between the status circle and connector icon', () => {

@@ -48,6 +48,7 @@ function suggestion(index: number): SuggestionTask {
 
 function suggestionGroups(overdue: SuggestionTask[]): SuggestionGroups {
   return {
+    needsAttention: [],
     planningSignals: [],
     planningNext: [],
     yesterday: [],
@@ -66,7 +67,10 @@ function suggestionGroups(overdue: SuggestionTask[]): SuggestionGroups {
 function replanningGroups(): SuggestionGroups {
   return {
     ...suggestionGroups([]),
-    planningSignals: [suggestion(1)],
+    needsAttention: [{
+      ...suggestion(1),
+      attentionReasons: ['2 recent planning friction signals', 'Rescheduled 3 times'],
+    }],
   };
 }
 
@@ -277,7 +281,7 @@ describe('MobileSuggestions pagination', () => {
     expect(screen.getByText('Due date: oldest first')).toBeTruthy();
   });
 
-  it('explains replanning suggestions and links to Insights', () => {
+  it('explains attention reasons and links to Insights', () => {
     render(
       <MobileSuggestions
         suggestions={replanningGroups()}
@@ -289,9 +293,14 @@ describe('MobileSuggestions pagination', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'May Need Replanning (1)' }));
+    const heading = screen.getByRole('button', { name: 'Needs Attention (1)' });
+    expect(heading.className).toContain('bg-orange-900/20');
+    fireEvent.click(heading);
 
-    expect(screen.getByText(/Tasks with recent missed commitments/)).toBeTruthy();
+    expect(screen.getByText(/Tasks with recent planning friction/)).toBeTruthy();
+    expect(screen.getByText(/Tasks due or scheduled after this day are excluded/)).toBeTruthy();
+    expect(screen.getByText('2 recent planning friction signals · Rescheduled 3 times')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Repeatedly Rescheduled|Carried Forward|May Need Replanning/ })).toBeNull();
     expect(screen.getByRole('link', { name: 'View planning friction insights' })).toHaveAttribute('href', '/insights#planning-friction');
   });
 });

@@ -1,14 +1,15 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { CalendarX2, Plus, Sparkles } from 'lucide-react';
+import * as Popover from '@radix-ui/react-popover';
+import { CalendarX2, CircleHelp, Plus, Sparkles } from 'lucide-react';
 import {
   TaskContextMenu,
   type HubProject,
   type TaskContextMenuActions,
 } from '@/components/task-list/TaskContextMenu';
 import { ConnectorIcon } from './SortableTaskRow';
-import { TaskBlockedBadge, TaskStatusIndicator } from '@/components/task-list/TaskStatusIndicator';
+import { getTaskBlockerLabel, TaskStatusIndicator } from '@/components/task-list/TaskStatusIndicator';
 import { CompletionBurst } from '@/components/ui/CompletionBurst';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { formatDueDate } from '@/lib/utils/date-format';
@@ -87,9 +88,6 @@ export function SuggestedForToday({
           <Sparkles size={12} aria-hidden="true" />
           Suggested for Today
         </h4>
-        <p className="mt-1 text-xs leading-relaxed text-purple-200/70">
-          Best current fits based on due date, priority, and planning signals.
-        </p>
       </div>
       <div className="divide-y divide-purple-800/20">
         {visibleTasks.map((task) => (
@@ -157,8 +155,11 @@ function SuggestedTaskRow({
   listGroups: ListGroup[];
   projects: HubProject[];
 }) {
+  const [reasonOpen, setReasonOpen] = useState(false);
   const canComplete = canEditTaskField(task.editPolicy, 'status');
   const completionBlockedReason = taskFieldBlockedReason(task.editPolicy, 'status');
+  const blockerLabel = getTaskBlockerLabel(task.status, task.microStatus);
+  const reason = suggestionReason(task);
   const row = (
     <div className="flex min-h-12 items-center gap-2 px-2">
       <CompletionBurst celebrating={isCompleting}>
@@ -185,17 +186,36 @@ function SuggestedTaskRow({
         className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-2 text-left transition-colors hover:bg-purple-400/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
       >
         <ConnectorIcon type={task.connectorType} size={12} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-xs font-medium text-[var(--text-primary)]">
-            {task.title}
-          </span>
-          <span className="mt-0.5 flex items-center gap-2 text-xs text-purple-200/70">
-            {suggestionReason(task)}
-            <TaskBlockedBadge status={task.status} microStatus={task.microStatus} />
-          </span>
+        <span className="min-w-0 flex-1 truncate text-xs font-medium text-[var(--text-primary)]">
+          {task.title}
+          {blockerLabel && <span className="sr-only">, {blockerLabel}</span>}
         </span>
       </button>
       <div className="flex shrink-0 items-center gap-1">
+        <Popover.Root open={reasonOpen} onOpenChange={setReasonOpen}>
+          <Tooltip content={reason} placement="left" disabled={reasonOpen}>
+            <Popover.Trigger asChild>
+              <button
+                type="button"
+                aria-label={`Why "${task.title}" is suggested`}
+                className="flex h-8 w-8 items-center justify-center rounded-md text-purple-200/70 transition-colors hover:bg-purple-400/10 hover:text-purple-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+              >
+                <CircleHelp size={14} aria-hidden="true" />
+              </button>
+            </Popover.Trigger>
+          </Tooltip>
+          <Popover.Portal>
+            <Popover.Content
+              side="left"
+              sideOffset={6}
+              className="z-[9999] max-w-60 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface-3)] px-2.5 py-1.5 text-xs leading-snug text-[var(--text-primary)] shadow-[var(--shadow-lg)]"
+              aria-label={`Why "${task.title}" is suggested`}
+            >
+              {reason}
+              <Popover.Arrow className="fill-[var(--surface-3)]" />
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
         {onNotToday && (
           <Tooltip content="Not today">
             <button

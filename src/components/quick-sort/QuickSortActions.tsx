@@ -27,7 +27,7 @@ import { triggerHaptic, triggerHapticFeedback } from '@/lib/utils/haptics';
 import { isSyntheticTag } from '@/lib/utils/synthetic-tags';
 import { DatePicker } from '@/components/ui/date-picker';
 import type { QuickSortQueueMode, QuickSortQueueTask, QuickSortSuggestion } from '@/lib/hooks/useQuickSortData';
-import { TASK_PRIORITY_VISUALS } from '@/lib/constants/task-formatting';
+import { EFFORT_MEASURE_LABELS, TASK_PRIORITY_VISUALS } from '@/lib/constants/task-formatting';
 import {
   PLANNING_HORIZON_CODES,
   PLANNING_HORIZON_LABELS,
@@ -695,7 +695,8 @@ export default function QuickSortActions({
                 )}
               >
                 {isSuggested && <Sparkles size={10} className="text-[var(--accent-300)] mb-0.5" />}
-                {opt.label}
+                <span>{opt.label}</span>
+                <span className="whitespace-nowrap text-[10px] font-normal">{EFFORT_MEASURE_LABELS.time[opt.value]}</span>
               </button>
             );
           })}

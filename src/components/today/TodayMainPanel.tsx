@@ -70,6 +70,7 @@ import { EnergyCheckIn, EnergyIndicator } from '@/components/today/EnergyCheckIn
 import { Focus3Panel } from '@/components/today/Focus3Panel';
 import { InteractiveTimeline } from '@/components/today/InteractiveTimeline';
 import { MobileSuggestions } from '@/components/today/MobileSuggestions';
+import { MyDayTaskGroup } from '@/components/today/MyDayTaskGroup';
 import { ConnectorIcon, SortableTaskRow } from '@/components/today/SortableTaskRow';
 import { TimerPanel } from '@/components/today/TimerPanel';
 import { Button } from '@/components/ui/button';
@@ -1009,66 +1010,75 @@ export function TodayMainPanel({
                     strategy={verticalListSortingStrategy}
                   >
                     <div className={groupBy === 'none' ? '' : 'space-y-4'}>
-                      {taskGroups.map((group) => (
-                        <section key={group.id}>
-                          {group.label && (
-                            <div className="mb-2 flex items-center gap-2 px-1">
-                              <h4 className="text-xs font-semibold text-[var(--text-secondary)]">{group.label}</h4>
-                              <span className="text-xs text-[var(--text-muted)]">{group.items.length}</span>
-                            </div>
-                          )}
-                          <div className="bg-[var(--surface-1)] rounded-lg border border-[var(--border)] divide-y divide-[var(--border-subtle)]">
-                            <AnimatePresence initial={false}>
-                              {group.items.map((item) => {
-                                const taskSchedule = scheduled.find((task) => task.taskId === item.taskId);
-                                return (
-                                  <motion.div key={item.id} layout initial={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0, overflow: 'hidden' }} transition={{ duration: 0.3, ease: 'easeInOut' }}>
-                                    <SortableTaskRow
-                                      item={item}
-                                      activeSortField={sortBy}
-                                      taskSchedule={taskSchedule}
-                                      onComplete={(taskId) => { void onCompleteTask(taskId); }}
-                                      onFocus={onStartFocus}
-                                      onSchedule={onOpenScheduleModal}
-                                      onRemove={(taskId) => { void onRemoveFromDay(taskId); }}
-                                      onSelect={onSelectTask}
-                                      onDoubleClick={onDoubleClickTask}
-                                      onModifierClick={handleModifierClick}
-                                      isSelected={selectedTaskId === item.taskId}
-                                      isCompleting={completingIds.has(item.taskId)}
-                                      bulkMode={bulk.bulkMode}
-                                      bulkSelected={bulk.bulkSelected.has(item.taskId)}
-                                      onBulkToggle={() => bulk.toggleItem(item.taskId)}
-                                      contextMenuActions={getContextMenuActions({
-                                        id: item.taskId,
-                                        title: item.title,
-                                        dueDate: item.dueDate,
-                                        metadata: item.metadata,
-                                        isInMyDay: true,
-                                      })}
-                                      onSetDueDate={(date) => onSetTaskDueDate(item.taskId, date)}
-                                      onSetPriority={(priority) => onSetTaskPriority(item.taskId, priority)}
-                                      onSetStatus={(status) => onSetTaskStatus(item.taskId, status)}
-                                      onFilterPriority={filterByPriority}
-                                      onFilterStatus={filterByStatus}
-                                      onOpenNotes={(mode) => onOpenTaskNotes(item.taskId, mode)}
-                                      onOpenSubtasks={() => onOpenTaskSubtasks(item.taskId)}
-                                      sourceLists={sourceLists}
-                                      listGroups={listGroups}
-                                      projects={projects}
-                                      compact={viewDensity === 'compact'}
-                                      draggable={canReorder}
-                                      sortableId={groupBy === 'none' ? item.id : `${group.id}:${item.id}`}
-                                      activeTagFilters={activeTagFilters}
-                                      onToggleTagFilter={toggleTagFilter}
-                                    />
-                                  </motion.div>
-                                );
-                              })}
-                            </AnimatePresence>
+                      {taskGroups.map((group) => {
+                        const taskRows = (
+                          <AnimatePresence initial={false}>
+                            {group.items.map((item) => {
+                              const taskSchedule = scheduled.find((task) => task.taskId === item.taskId);
+                              return (
+                                <motion.div key={item.id} layout initial={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0, overflow: 'hidden' }} transition={{ duration: 0.3, ease: 'easeInOut' }}>
+                                  <SortableTaskRow
+                                    item={item}
+                                    activeSortField={sortBy}
+                                    taskSchedule={taskSchedule}
+                                    onComplete={(taskId) => { void onCompleteTask(taskId); }}
+                                    onFocus={onStartFocus}
+                                    onSchedule={onOpenScheduleModal}
+                                    onRemove={(taskId) => { void onRemoveFromDay(taskId); }}
+                                    onSelect={onSelectTask}
+                                    onDoubleClick={onDoubleClickTask}
+                                    onModifierClick={handleModifierClick}
+                                    isSelected={selectedTaskId === item.taskId}
+                                    isCompleting={completingIds.has(item.taskId)}
+                                    bulkMode={bulk.bulkMode}
+                                    bulkSelected={bulk.bulkSelected.has(item.taskId)}
+                                    onBulkToggle={() => bulk.toggleItem(item.taskId)}
+                                    contextMenuActions={getContextMenuActions({
+                                      id: item.taskId,
+                                      title: item.title,
+                                      dueDate: item.dueDate,
+                                      metadata: item.metadata,
+                                      isInMyDay: true,
+                                    })}
+                                    onSetDueDate={(date) => onSetTaskDueDate(item.taskId, date)}
+                                    onSetPriority={(priority) => onSetTaskPriority(item.taskId, priority)}
+                                    onSetStatus={(status) => onSetTaskStatus(item.taskId, status)}
+                                    onFilterPriority={filterByPriority}
+                                    onFilterStatus={filterByStatus}
+                                    onOpenNotes={(mode) => onOpenTaskNotes(item.taskId, mode)}
+                                    onOpenSubtasks={() => onOpenTaskSubtasks(item.taskId)}
+                                    sourceLists={sourceLists}
+                                    listGroups={listGroups}
+                                    projects={projects}
+                                    compact={viewDensity === 'compact'}
+                                    draggable={canReorder}
+                                    sortableId={groupBy === 'none' ? item.id : `${group.id}:${item.id}`}
+                                    activeTagFilters={activeTagFilters}
+                                    onToggleTagFilter={toggleTagFilter}
+                                  />
+                                </motion.div>
+                              );
+                            })}
+                          </AnimatePresence>
+                        );
+
+                        if (group.label) {
+                          return (
+                            <MyDayTaskGroup key={group.id} label={group.label} count={group.items.length}>
+                              {taskRows}
+                            </MyDayTaskGroup>
+                          );
+                        }
+
+                        return (
+                          <div
+                            key={group.id}
+                            className="rounded-lg border border-[var(--border)] bg-[var(--surface-1)] divide-y divide-[var(--border-subtle)]"
+                          >
+                            {taskRows}
                           </div>
-                        </section>
-                      ))}
+                        );
+                      })}
                     </div>
                   </SortableContext>
                 </DndContext>

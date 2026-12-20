@@ -524,6 +524,42 @@ describe('Quick Sort planning horizon queue', () => {
     expect(onApplyQuadrant).toHaveBeenCalledWith('do_first');
   });
 
+  it('shows time estimates for each effort option and applies the selected effort', () => {
+    const onApplyEffort = vi.fn();
+    render(
+      <QuickSortActions
+        task={task}
+        mode="no_effort"
+        onViewTask={vi.fn()}
+        onSkip={vi.fn()}
+        onMarkDone={vi.fn()}
+        onSetLocalDisposition={vi.fn()}
+        onApplyQuadrant={vi.fn()}
+        onApplyPriority={vi.fn()}
+        onApplyEffort={onApplyEffort}
+        onApplyTag={vi.fn()}
+        onApplyPlanningHorizon={vi.fn()}
+        allTags={[]}
+        tagsLoading={false}
+        recentTagIds={[]}
+        busy={false}
+      />,
+    );
+
+    const options = [
+      ['XS', '<1hr'],
+      ['S', 'Half-day'],
+      ['M', 'Full-day'],
+      ['L', 'Multi-day'],
+      ['XL', 'Week+'],
+    ];
+    options.forEach(([label, time], index) => {
+      const button = screen.getByRole('button', { name: `${label} ${time}` });
+      fireEvent.click(button);
+      expect(onApplyEffort).toHaveBeenLastCalledWith(index + 1);
+    });
+  });
+
   it('keeps Scout actions editable in Quick Sort', () => {
     const onApplyQuadrant = vi.fn();
     render(

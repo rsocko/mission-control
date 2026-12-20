@@ -1,8 +1,70 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ReminderPicker } from '@/components/ui/ReminderPicker';
 
 describe('ReminderPicker', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('lets the user select today and a time before saving', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2099, 7, 21, 10, 0));
+    const onChange = vi.fn(() => true);
+    render(<ReminderPicker value={null} onChange={onChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set reminder' }));
+    fireEvent.click(screen.getByRole('button', { name: /Pick a date & time/i }));
+    fireEvent.click(screen.getByRole('button', { name: /August 21/ }));
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Reminder time'), { target: { value: '14:30' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Set reminder' }));
+    expect(onChange).toHaveBeenCalledWith({
+      reminderAt: new Date(2099, 7, 21, 14, 30).toISOString(),
+    });
+  });
+
+  it('rejects a past or empty time without silently changing it', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2099, 7, 21, 10, 0));
+    const onChange = vi.fn(() => true);
+    render(<ReminderPicker value={null} onChange={onChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set reminder' }));
+    fireEvent.click(screen.getByRole('button', { name: /Pick a date & time/i }));
+    fireEvent.click(screen.getByRole('button', { name: /August 21/ }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Set reminder' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('in the future');
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText('Reminder time'), { target: { value: '' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Set reminder' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a time');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('opens the custom editor with the existing reminder date and time', () => {
+    const reminder = new Date(2099, 7, 21, 14, 30);
+    render(<ReminderPicker value={reminder.toISOString()} onChange={() => true} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set reminder' }));
+    fireEvent.click(screen.getByRole('button', { name: /Pick a date & time/i }));
+    expect(screen.getByLabelText('Reminder time')).toHaveValue('14:30');
+    expect(screen.getByRole('button', { name: /August 21/ }).closest('td')).toHaveAttribute('data-selected', 'true');
+  });
+
+  it('keeps the custom editor open and shows a save failure', async () => {
+    const reminder = new Date(2099, 7, 21, 14, 30);
+    render(<ReminderPicker value={reminder.toISOString()} onChange={() => false} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set reminder' }));
+    fireEvent.click(screen.getByRole('button', { name: /Pick a date & time/i }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Set reminder' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be saved');
+    expect(screen.getByLabelText('Reminder time')).toHaveValue('14:30');
+  });
+
   it('defaults date-only tasks to 9:00 AM and allows relative selection', () => {
     const onChange = vi.fn(() => true);
     render(

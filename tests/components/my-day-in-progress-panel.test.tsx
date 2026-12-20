@@ -24,6 +24,7 @@ function makeItem(): MyDayItem {
     sourceId: 'source-1',
     sourceListName: 'Mission Control',
     createdAt: '2026-08-01T12:00:00.000Z',
+    completedAt: null,
     tags: [],
     hasDescription: false,
     localDisposition: 'active',
@@ -45,6 +46,8 @@ function renderPanel(items: MyDayItem[], onSelectTask = vi.fn(), onStartFocus = 
 }
 
 describe('InProgressPanel', () => {
+  beforeEach(() => window.localStorage.clear());
+
   it('selects an active task and starts focus independently', () => {
     const item = makeItem();
     const onSelectTask = vi.fn();
@@ -77,6 +80,19 @@ describe('InProgressPanel', () => {
     await waitFor(() => expect(screen.queryByText(item.title)).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand In Progress' }));
+    await waitFor(() => expect(screen.getByText(item.title)).toBeInTheDocument());
+  });
+
+  it('toggles from the header and restores its state after remounting', async () => {
+    const item = makeItem();
+    const { unmount } = renderPanel([item]);
+    fireEvent.click(screen.getByRole('button', { name: 'In Progress' }));
+    await waitFor(() => expect(screen.queryByText(item.title)).not.toBeInTheDocument());
+    unmount();
+
+    renderPanel([item]);
+    expect(screen.getByRole('button', { name: 'In Progress' })).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'In Progress' }));
     await waitFor(() => expect(screen.getByText(item.title)).toBeInTheDocument());
   });
 });

@@ -123,14 +123,65 @@ describe('Microsoft To Do source recurrence endpoint', () => {
   });
 
   it('offers editing for supported active tasks without an opt-in flag', async () => {
+    delete context.task.metadata.graphLastModifiedDateTime;
     const getTask = () => GET(new Request('http://localhost/api/tasks/task'), params);
     const response = await getTask();
     expect(response.status).toBe(200);
     expect((await response.json()).task.sourceRecurrenceWrite.available).toBe(true);
 
-    context.task.status = 'done';
+    context = { ...context, task: { ...context.task, status: 'done' } };
     const completed = await getTask();
     expect((await completed.json()).task.sourceRecurrenceWrite.available).toBe(false);
+  });
+
+  it('keeps hidden-list tasks read-only without a Graph revision', async () => {
+    context.task.metadata.isHiddenList = true;
+    delete context.task.metadata.graphLastModifiedDateTime;
+    const response = await GET(new Request('http://localhost/api/tasks/task'), params);
+    expect((await response.json()).task.sourceRecurrenceWrite.available).toBe(false);
+    const write = await POST(request({
+      action: 'write', recurrence: null, expectedUpdatedAt: context.task.updatedAt,
+    }), params);
+    expect(write.status).toBe(403);
+    expect(mocks.write).not.toHaveBeenCalled();
+  });
+
+  it('writes an existing source rule without a stored Graph revision', async () => {
+    delete context.task.metadata.graphLastModifiedDateTime;
+    mocks.write.mockImplementation(async (_sourceId, input: {
+      expectedModifiedAt: string | null;
+      beforeDispatch: (task: GraphTodoTask) => Promise<boolean>;
+    }) => {
+      expect(input.expectedModifiedAt).toBeNull();
+      expect(await input.beforeDispatch(original)).toBe(true);
+      return { ...original, '@odata.etag': 'W/"2"', recurrence: null };
+    });
+    const response = await POST(request({
+      action: 'write', recurrence: null, expectedUpdatedAt: context.task.updatedAt,
+    }), params);
+    expect(response.status).toBe(200);
+    expect(mocks.write).toHaveBeenCalledOnce();
+    expect(context.task.metadata.graphLastModifiedDateTime).toBe(original.lastModifiedDateTime);
+    expect(context.task.syncStatus).toBe('synced');
+  });
+
+  it('does not dispatch a different occurrence when the stored revision is missing', async () => {
+    delete context.task.metadata.graphLastModifiedDateTime;
+    mocks.write.mockImplementation(async (_sourceId, input: {
+      beforeDispatch: (task: GraphTodoTask) => Promise<boolean>;
+    }) => {
+      expect(await input.beforeDispatch({
+        ...original,
+        dueDateTime: { dateTime: '2026-03-03T09:00:00', timeZone: 'UTC' },
+      })).toBe(false);
+      throw new SourceRecurrenceWriteError('The source task changed', 'not-written');
+    });
+    const response = await POST(request({
+      action: 'write', recurrence: null, expectedUpdatedAt: context.task.updatedAt,
+    }), params);
+    expect(response.status).toBe(400);
+    expect(context.task.syncStatus).toBe('synced');
+    expect(context.task.metadata.sourceRecurrenceWrite).toBeUndefined();
   });
 
   it('reserves, writes once, then stores the verified provider rule', async () => {
@@ -158,6 +209,7 @@ describe('Microsoft To Do source recurrence endpoint', () => {
   });
 
   it('keeps an ambiguous write fenced and reconciles without replaying it', async () => {
+    delete context.task.metadata.graphLastModifiedDateTime;
     mocks.write.mockImplementation(async (_sourceId, input: { beforeDispatch: (task: GraphTodoTask) => Promise<boolean> }) => {
       expect(await input.beforeDispatch(original)).toBe(true);
       throw new SourceRecurrenceWriteError('timeout', 'unknown');

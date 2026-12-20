@@ -198,7 +198,7 @@ export class MicrosoftTodoConnector implements IConnector {
     sourceId: string,
     input: {
       expectedRecurrence: unknown;
-      expectedModifiedAt: string;
+      expectedModifiedAt: string | null;
       desiredRecurrence: NonNullable<GraphTodoTask['recurrence']> | null;
       beforeDispatch: (current: GraphTodoTask) => Promise<boolean>;
     },

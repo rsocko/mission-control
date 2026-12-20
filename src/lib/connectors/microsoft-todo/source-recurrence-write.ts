@@ -16,10 +16,29 @@ export function matchesMicrosoftSourceRecurrence(
 ): boolean {
   if (desired === null) return actual === null;
   if (!actual) return false;
-  const expectedPattern = { ...desired.pattern, daysOfWeek: [...(desired.pattern.daysOfWeek ?? [])].sort() };
-  const actualPattern = { ...actual.pattern, daysOfWeek: [...(actual.pattern.daysOfWeek ?? [])].sort() };
-  return canonicalJson(expectedPattern) === canonicalJson(actualPattern)
-    && canonicalJson(desired.range) === canonicalJson(actual.range);
+  const allowedFields = new Set([
+    'type', 'interval', 'daysOfWeek', 'firstDayOfWeek', 'dayOfMonth', 'month', 'index',
+  ]);
+  if (Object.keys(actual.pattern).some((key) => !allowedFields.has(key))
+    || actual.pattern.type !== desired.pattern.type
+    || actual.pattern.interval !== desired.pattern.interval
+    || canonicalJson(desired.range) !== canonicalJson(actual.range)) return false;
+
+  switch (desired.pattern.type) {
+    case 'daily':
+      return true;
+    case 'weekly':
+      return canonicalJson([...(actual.pattern.daysOfWeek ?? [])].sort())
+          === canonicalJson([...(desired.pattern.daysOfWeek ?? [])].sort())
+        && (actual.pattern.firstDayOfWeek ?? 'sunday') === (desired.pattern.firstDayOfWeek ?? 'sunday');
+    case 'absoluteMonthly':
+      return actual.pattern.dayOfMonth === desired.pattern.dayOfMonth;
+    case 'absoluteYearly':
+      return actual.pattern.dayOfMonth === desired.pattern.dayOfMonth
+        && actual.pattern.month === desired.pattern.month;
+    default:
+      return false;
+  }
 }
 
 /**
@@ -31,7 +50,7 @@ export async function writeMicrosoftSourceRecurrence(input: {
   listId: string;
   taskId: string;
   expectedRecurrence: unknown;
-  expectedModifiedAt: string;
+  expectedModifiedAt: string | null;
   desiredRecurrence: GraphRecurrence | null;
   beforeDispatch: (current: GraphTodoTask) => Promise<boolean>;
 }): Promise<GraphTodoTask> {
@@ -51,7 +70,9 @@ export async function writeMicrosoftSourceRecurrence(input: {
   }
   if (current.id !== input.taskId
     || current.status === 'completed'
-    || current.lastModifiedDateTime !== input.expectedModifiedAt
+    || typeof current.lastModifiedDateTime !== 'string'
+    || !current.lastModifiedDateTime
+    || (input.expectedModifiedAt !== null && current.lastModifiedDateTime !== input.expectedModifiedAt)
     || !isRecord(input.expectedRecurrence)
     || canonicalJson(current.recurrence) !== canonicalJson(input.expectedRecurrence)) {
     throw new SourceRecurrenceWriteError(

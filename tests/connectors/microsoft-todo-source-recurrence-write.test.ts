@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { writeMicrosoftSourceRecurrence } from '@/lib/connectors/microsoft-todo/source-recurrence-write';
+import { matchesMicrosoftSourceRecurrence, writeMicrosoftSourceRecurrence } from '@/lib/connectors/microsoft-todo/source-recurrence-write';
 import { SourceRecurrenceWriteError } from '@/lib/recurrence/source-write-operation';
 import type { GraphClient } from '@/lib/connectors/microsoft-todo/graph-client';
 import type { GraphTodoTask } from '@/lib/connectors/microsoft-todo/types';
@@ -40,6 +40,60 @@ function request(graphFetch: GraphClient['graphFetch'], desired = updated) {
 }
 
 describe('Microsoft source recurrence writes', () => {
+  it('accepts Graph default pattern fields but rejects changed rule semantics', () => {
+    const graphPattern = {
+      ...updated.pattern,
+      index: 'first',
+      month: 0,
+      dayOfMonth: 0,
+      firstDayOfWeek: 'sunday',
+    };
+    expect(matchesMicrosoftSourceRecurrence({ ...updated, pattern: graphPattern }, updated)).toBe(true);
+    expect(matchesMicrosoftSourceRecurrence({
+      ...updated, pattern: { ...graphPattern, daysOfWeek: ['tuesday'] },
+    }, updated)).toBe(false);
+    expect(matchesMicrosoftSourceRecurrence({
+      ...updated, pattern: { ...graphPattern, firstDayOfWeek: 'monday' },
+    }, updated)).toBe(false);
+    const extendedPattern = { ...graphPattern, providerExtension: true };
+    expect(matchesMicrosoftSourceRecurrence({ ...updated, pattern: extendedPattern }, updated)).toBe(false);
+  });
+
+  it('checks the live rule and ETag when the local revision is missing', async () => {
+    const graphFetch = vi.fn<GraphClient['graphFetch']>()
+      .mockResolvedValueOnce(json(task))
+      .mockResolvedValueOnce(json({}))
+      .mockResolvedValueOnce(json({ ...task, '@odata.etag': 'W/"revision-2"', recurrence: updated }));
+    await expect(writeMicrosoftSourceRecurrence({
+      client: { graphFetch, graphFetchOnce: graphFetch },
+      listId: 'list-1',
+      taskId: 'task-1',
+      expectedRecurrence: original,
+      expectedModifiedAt: null,
+      desiredRecurrence: updated,
+      beforeDispatch: async () => true,
+    })).resolves.toMatchObject({ recurrence: updated });
+    expect(graphFetch.mock.calls[1][1]).toMatchObject({
+      method: 'PATCH',
+      headers: { 'If-Match': 'W/"revision-1"' },
+    });
+  });
+
+  it('does not write a changed live rule when the local revision is missing', async () => {
+    const graphFetch = vi.fn<GraphClient['graphFetch']>().mockResolvedValue(json({ ...task, recurrence: updated }));
+    const graphFetchOnce = vi.fn<GraphClient['graphFetchOnce']>();
+    await expect(writeMicrosoftSourceRecurrence({
+      client: { graphFetch, graphFetchOnce },
+      listId: 'list-1',
+      taskId: 'task-1',
+      expectedRecurrence: original,
+      expectedModifiedAt: null,
+      desiredRecurrence: updated,
+      beforeDispatch: async () => true,
+    })).rejects.toMatchObject({ outcome: 'not-written' });
+    expect(graphFetchOnce).not.toHaveBeenCalled();
+  });
+
   it('uses the source revision and verifies the returned rule', async () => {
     const graphFetch = vi.fn<GraphClient['graphFetch']>()
       .mockResolvedValueOnce(json(task))
@@ -53,6 +107,46 @@ describe('Microsoft source recurrence writes', () => {
       headers: { 'If-Match': 'W/"revision-1"' },
       body: JSON.stringify({ recurrence: updated }),
     });
+  });
+
+  it('confirms a write when Graph returns its default pattern fields', async () => {
+    const graphFetch = vi.fn<GraphClient['graphFetch']>()
+      .mockResolvedValueOnce(json(task))
+      .mockResolvedValueOnce(json({}))
+      .mockResolvedValueOnce(json({
+        ...task,
+        '@odata.etag': 'W/"revision-2"',
+        recurrence: {
+          ...updated,
+          pattern: {
+            ...updated.pattern,
+            firstDayOfWeek: 'sunday',
+            index: 'first',
+            dayOfMonth: 0,
+            month: 0,
+          },
+        },
+      }));
+    await expect(request(graphFetch)).resolves.toMatchObject({
+      '@odata.etag': 'W/"revision-2"',
+    });
+  });
+
+  it('requires a live ETag even when the local revision is missing', async () => {
+    const graphFetch = vi.fn<GraphClient['graphFetch']>().mockResolvedValue(json({
+      ...task, '@odata.etag': undefined,
+    }));
+    const graphFetchOnce = vi.fn<GraphClient['graphFetchOnce']>();
+    await expect(writeMicrosoftSourceRecurrence({
+      client: { graphFetch, graphFetchOnce },
+      listId: 'list-1',
+      taskId: 'task-1',
+      expectedRecurrence: original,
+      expectedModifiedAt: null,
+      desiredRecurrence: updated,
+      beforeDispatch: async () => true,
+    })).rejects.toMatchObject({ outcome: 'not-written' });
+    expect(graphFetchOnce).not.toHaveBeenCalled();
   });
 
   it('clears only after confirming the source returns null', async () => {

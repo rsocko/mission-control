@@ -163,6 +163,7 @@ function matchesAny(paddedLower: string, keywords: string[]): boolean {
 
 /** Word-boundary match inside a space-padded lowercase string. */
 function containsWord(paddedLower: string, word: string): boolean {
+  if (!word) return false;
   let start = 0;
   while (true) {
     const idx = paddedLower.indexOf(word, start);

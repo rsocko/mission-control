@@ -3,6 +3,13 @@
 import { useEffect, useState } from 'react';
 import { toast } from '@/lib/toast';
 import { requestTaskRefresh } from '@/lib/tasks/task-refresh-events';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import type { SuggestionTask } from './types';
 
 export type AttentionFilter = 'all' | 'signals' | 'moved' | 'myDay' | 'snoozed';
@@ -73,31 +80,31 @@ export function AttentionControls({
     <div className="flex flex-wrap gap-2 border-b border-[var(--border-subtle)] px-3 py-2 text-xs">
       <label className="flex min-w-0 flex-1 flex-col gap-1 text-[var(--text-secondary)]">
         Reason
-        <select
-          aria-label="Filter needs attention by reason"
-          value={filter}
-          onChange={event => onFilterChange(event.target.value as AttentionFilter)}
-          className="w-full rounded border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1.5 text-[var(--text-primary)]"
-        >
-          <option value="all">All ({counts.all})</option>
-          <option value="signals">Signals ({counts.signals})</option>
-          <option value="moved">Moved ({counts.moved})</option>
-          <option value="myDay">My Day ({counts.myDay})</option>
-          <option value="snoozed">Snoozed ({counts.snoozed})</option>
-        </select>
+        <Select value={filter} onValueChange={value => onFilterChange(value as AttentionFilter)}>
+          <SelectTrigger aria-label="Filter needs attention by reason" className="w-full text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All ({counts.all})</SelectItem>
+            <SelectItem value="signals">Signals ({counts.signals})</SelectItem>
+            <SelectItem value="moved">Moved ({counts.moved})</SelectItem>
+            <SelectItem value="myDay">My Day ({counts.myDay})</SelectItem>
+            <SelectItem value="snoozed">Snoozed ({counts.snoozed})</SelectItem>
+          </SelectContent>
+        </Select>
       </label>
       <label className="flex min-w-0 flex-1 flex-col gap-1 text-[var(--text-secondary)]">
         Sort
-        <select
-          aria-label="Sort needs attention"
-          value={sort}
-          onChange={event => onSortChange(event.target.value as AttentionSort)}
-          className="w-full rounded border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1.5 text-[var(--text-primary)]"
-        >
-          <option value="signals">Most signals</option>
-          <option value="moved">Most moved</option>
-          <option value="due">Due date</option>
-        </select>
+        <Select value={sort} onValueChange={value => onSortChange(value as AttentionSort)}>
+          <SelectTrigger aria-label="Sort needs attention" className="w-full text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="signals">Most signals</SelectItem>
+            <SelectItem value="moved">Most moved</SelectItem>
+            <SelectItem value="due">Due date</SelectItem>
+          </SelectContent>
+        </Select>
       </label>
       <p className="w-full text-[var(--text-secondary)]">
         Snoozes end early when a new planning signal is recorded.
@@ -149,27 +156,32 @@ export function AttentionSnoozeControl({ task }: { task: SuggestionTask }) {
 
   return (
     <span className="mr-2 flex shrink-0 flex-col gap-1">
-      <select
-        aria-label={`Snooze "${task.title}"`}
-        title="A new planning signal ends the snooze early."
+      <Select
         value=""
-        disabled={busy}
-        onChange={event => {
-          const value = event.target.value;
+        onValueChange={value => {
           if (value === 'custom') { setCustom(true); return; }
           if (value === 'signal') { void changeSnooze(null); return; }
           if (value === 'day' || value === 'week') {
             void changeSnooze(new Date(Date.now() + (value === 'day' ? 1 : 7) * 86_400_000).toISOString());
           }
         }}
-        className="max-w-24 rounded border border-[var(--border)] bg-[var(--surface-1)] px-1 py-1 text-xs text-[var(--text-secondary)] disabled:opacity-50"
       >
-        <option value="">Snooze</option>
-        <option value="day">1 day</option>
-        <option value="week">1 week</option>
-        <option value="signal">Until new signal</option>
-        <option value="custom">Choose time</option>
-      </select>
+        <SelectTrigger
+          variant="inline"
+          aria-label={`Snooze "${task.title}"`}
+          title="A new planning signal ends the snooze early."
+          disabled={busy}
+          className="max-w-24 text-xs"
+        >
+          <SelectValue placeholder="Snooze" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="day">1 day</SelectItem>
+          <SelectItem value="week">1 week</SelectItem>
+          <SelectItem value="signal">Until new signal</SelectItem>
+          <SelectItem value="custom">Choose time</SelectItem>
+        </SelectContent>
+      </Select>
       {custom && (
         <span className="flex flex-col gap-1">
           <input type="datetime-local" value={customDate} onChange={event => setCustomDate(event.target.value)}

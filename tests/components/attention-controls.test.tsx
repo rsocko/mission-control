@@ -47,7 +47,8 @@ describe('attention triage', () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal('fetch', fetchMock);
     const view = render(<AttentionSnoozeControl task={task} />);
-    fireEvent.change(screen.getByLabelText('Snooze "Plan"'), { target: { value: 'signal' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Snooze "Plan"' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Until new signal' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/my-day/suggestions/attention-snooze',
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ taskId: task.id, untilAt: null }) }),
@@ -64,7 +65,8 @@ describe('attention triage', () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: false });
     vi.stubGlobal('fetch', fetchMock);
     render(<AttentionSnoozeControl task={task} />);
-    fireEvent.change(screen.getByLabelText('Snooze "Plan"'), { target: { value: 'custom' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Snooze "Plan"' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Choose time' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save snooze' }));
     expect(toast.error).toHaveBeenCalledWith('Choose a future date and time.');
     expect(fetchMock).not.toHaveBeenCalled();

@@ -25,8 +25,8 @@ Answer "what should I work on today?" without scanning every list. My Day surfac
 │  Scheduled Timeline (time blocks)       │  What's Next       │
 │  ─────────────────────                  │  (AI recommend)    │
 │                                         │                    │
-│  My Day Tasks (reorderable list)        │  Time remaining    │
-│  ☐ Task with estimated duration         │  estimate          │
+│  My Day Tasks (reorderable list)        │  Suggestion groups │
+│  ☐ Task with estimated duration         │                    │
 │  ☐ Task with estimated duration         │                    │
 │                                         │                    │
 │  Calendar Events (read-only context)    │                    │
@@ -59,12 +59,20 @@ Notifications components retain their existing visual styling and behavior.
 
 ### Auto-Population
 Tasks appear in My Day automatically when:
-- Due today (or overdue)
+- Microsoft To Do tasks due today, subject to synchronization and daily exclusions
 - Completed during that day, even if they were not previously added
 - Manually pinned via "Add to My Day" from any view
 - Part of a recurring routine scheduled for today
 
 Cancelled tasks already associated with the day appear in a separate collapsed section. They are not treated as open or complete, are not auto-added from due-today tasks, and do not affect the completion percentage.
+
+### Suggested for Today
+- The shortlist uses deterministic task signals, not AI: critical overdue tasks
+  rank first, followed by other overdue and due-today tasks; priority, planning
+  horizon, and due date refine the ordering.
+- Five suggestions are shown initially; **Show more** reveals additional
+  candidates. **Not today** hides a suggestion from this shortlist for the day.
+- Suggestions never add a task to My Day without an explicit action.
 
 ### Energy Level
 - Selector at top: Low / Medium / High / Peak
@@ -109,7 +117,7 @@ When on My Day, the global quick-add bar automatically sets `addToMyDay: true` s
 
 - Tasks: Filtered from all connected sources (due today + manually added)
 - Calendar events: Microsoft Graph calendar connector
-- Suggestions: AI engine using priority, due date, energy, and behavioral patterns
+- Suggested for Today: task priority, due date, planning horizon, and reschedule count
 - Planning friction: lifetime `pushCount` plus immutable task-history signals for later due-date moves, missed My Day and Focus commitments, elapsed time blocks, overdue transitions, and snooze extensions
 - Microsoft To Do commitments: current My Day state plus a bounded three-day historical observation window when the Substrate response confirms the requested `CommittedDay`
 - Replanning: open tasks with recent planning-friction signals appear in the **May Need Replanning** suggestion group, which links to the Planning friction report in Insights

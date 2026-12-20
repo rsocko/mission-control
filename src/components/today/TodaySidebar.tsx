@@ -9,10 +9,33 @@ import type { ListGroup } from '@/types/dashboard';
 import { RECENTLY_DUE_SUGGESTION, REPLANNING_SUGGESTION, type SourceList, type SuggestionGroups, type SuggestionTask } from './types';
 import { NEXT_7_DAYS_LABEL } from '@/lib/tasks/due-window';
 import { cn } from '@/lib/utils';
+import { resolveSuggestionGroupColors } from './suggestion-group-colors';
+
+const GROUPS = [
+  { key: 'planningSignals', title: REPLANNING_SUGGESTION.title, icon: <RotateCcw size={12} />, color: 'rose', description: REPLANNING_SUGGESTION.description, learnMoreHref: REPLANNING_SUGGESTION.insightsHref },
+  { key: 'planningNext', title: 'Planned for Next', icon: <TimerReset size={12} />, color: 'emerald' },
+  { key: 'yesterday', title: "Yesterday's Incomplete", icon: <History size={12} />, color: 'amber' },
+  { key: 'recentlyDue', title: RECENTLY_DUE_SUGGESTION.title, icon: <CalendarClock size={12} />, color: 'amber', description: RECENTLY_DUE_SUGGESTION.description, sortable: true },
+  { key: 'overdue', title: 'Overdue', icon: <AlertCircle size={12} />, color: 'red', sortable: true, defaultSortDirection: 'desc' },
+  { key: 'dueToday', title: 'Due Today', icon: <CalendarClock size={12} />, color: 'blue' },
+  { key: 'dueThisWeek', title: NEXT_7_DAYS_LABEL, icon: <Calendar size={12} />, color: 'cyan', sortable: true },
+  { key: 'highPriority', title: 'High Priority', icon: <Flame size={12} />, color: 'orange' },
+  { key: 'recentlyAdded', title: 'Recently Added', icon: <Plus size={12} />, color: 'emerald' },
+  { key: 'carriedForward', title: 'Carried Forward', icon: <RotateCcw size={12} />, color: 'rose' },
+  { key: 'repeatedlyRescheduled', title: 'Repeatedly Rescheduled', icon: <CalendarClock size={12} />, color: 'amber' },
+] satisfies Array<{
+  key: keyof SuggestionGroups;
+  title: string;
+  icon: React.ReactNode;
+  color: string;
+  description?: string;
+  learnMoreHref?: string;
+  sortable?: boolean;
+  defaultSortDirection?: 'asc' | 'desc';
+}>;
 
 interface TodaySidebarProps {
   suggestions: SuggestionGroups;
-  totalMinutes: number;
   whatsNextLoading: boolean;
   onAddToDay: (taskId: string) => void;
   onNotToday: (taskId: string) => void;
@@ -30,7 +53,6 @@ interface TodaySidebarProps {
 
 export function TodaySidebar({
   suggestions,
-  totalMinutes,
   whatsNextLoading,
   onAddToDay,
   onNotToday,
@@ -45,6 +67,7 @@ export function TodaySidebar({
   onCollapse,
   className,
 }: TodaySidebarProps) {
+  const groupColors = resolveSuggestionGroupColors(GROUPS, suggestions);
   const interactionProps = {
     onAdd: onAddToDay,
     onComplete: onCompleteTask,
@@ -87,15 +110,6 @@ export function TodaySidebar({
           </Button>
         </div>
 
-        <div>
-          <h4 className="text-xs font-semibold text-[var(--text-tertiary)] uppercase mb-2 flex items-center gap-1"><Clock size={11} /> Quick Schedule</h4>
-          <p className="text-xs text-[var(--text-muted)] mb-2">Drag or click tasks above, then assign a time block.</p>
-          <div className="text-xs text-[var(--text-secondary)] bg-[var(--surface-0)] rounded p-2 border border-[var(--border)]">
-            <p className="font-medium">{totalMinutes}min scheduled today</p>
-            <p className="text-[var(--text-muted)]">{Math.max(0, 480 - totalMinutes)}min free (8h workday)</p>
-          </div>
-        </div>
-
         <SuggestedForToday
           tasks={suggestions.aiRecommended}
           onAdd={onAddToDay}
@@ -111,33 +125,15 @@ export function TodaySidebar({
 
         <div className="space-y-1">
           <h4 className="text-xs font-semibold text-[var(--text-tertiary)] uppercase mb-2 flex items-center gap-1"><Sparkles size={11} /> Suggestions</h4>
-          <SuggestionGroup
-            title={REPLANNING_SUGGESTION.title}
-            icon={<RotateCcw size={12} />}
-            tasks={suggestions.planningSignals}
-            color="rose"
-            description={REPLANNING_SUGGESTION.description}
-            learnMoreHref={REPLANNING_SUGGESTION.insightsHref}
-            {...interactionProps}
-          />
-          <SuggestionGroup title="Planned for Next" icon={<TimerReset size={12} />} tasks={suggestions.planningNext} color="emerald" {...interactionProps} />
-          <SuggestionGroup title="Yesterday's Incomplete" icon={<History size={12} />} tasks={suggestions.yesterday} color="amber" {...interactionProps} />
-          <SuggestionGroup
-            title={RECENTLY_DUE_SUGGESTION.title}
-            icon={<CalendarClock size={12} />}
-            tasks={suggestions.recentlyDue}
-            color="amber"
-            description={RECENTLY_DUE_SUGGESTION.description}
-            sortable
-            {...interactionProps}
-          />
-          <SuggestionGroup title="Overdue" icon={<AlertCircle size={12} />} tasks={suggestions.overdue} color="red" sortable defaultSortDirection="desc" {...interactionProps} />
-          <SuggestionGroup title="Due Today" icon={<CalendarClock size={12} />} tasks={suggestions.dueToday} color="blue" {...interactionProps} />
-          <SuggestionGroup title={NEXT_7_DAYS_LABEL} icon={<Calendar size={12} />} tasks={suggestions.dueThisWeek} color="cyan" sortable {...interactionProps} />
-          <SuggestionGroup title="High Priority" icon={<Flame size={12} />} tasks={suggestions.highPriority} color="orange" {...interactionProps} />
-          <SuggestionGroup title="Recently Added" icon={<Plus size={12} />} tasks={suggestions.recentlyAdded} color="emerald" {...interactionProps} />
-          <SuggestionGroup title="Carried Forward" icon={<RotateCcw size={12} />} tasks={suggestions.carriedForward} color="rose" {...interactionProps} />
-          <SuggestionGroup title="Repeatedly Rescheduled" icon={<CalendarClock size={12} />} tasks={suggestions.repeatedlyRescheduled} color="amber" {...interactionProps} />
+          {GROUPS.map(({ key, ...group }) => (
+            <SuggestionGroup
+              key={key}
+              {...group}
+              tasks={suggestions[key]}
+              color={groupColors[key] ?? group.color}
+              {...interactionProps}
+            />
+          ))}
           {Object.values(suggestions).every((group) => group.length === 0) && (
             <div className="border border-[var(--border)] rounded-md p-3 text-center">
               <p className="text-xs text-[var(--text-muted)]">You&apos;re all caught up   nice work! ??</p>

@@ -28,6 +28,7 @@ const COLOR_STYLES: Record<string, { header: string; border: string; bg: string 
   purple: { header: 'text-purple-400', border: 'border-purple-800/40', bg: 'bg-purple-900/20' },
   emerald: { header: 'text-emerald-400', border: 'border-emerald-800/40', bg: 'bg-emerald-900/20' },
   rose: { header: 'text-rose-400', border: 'border-rose-800/40', bg: 'bg-rose-900/20' },
+  neutral: { header: 'text-[var(--text-secondary)]', border: 'border-[var(--border)]', bg: 'bg-[var(--surface-2)]' },
 };
 
 type SortDirection = 'asc' | 'desc';

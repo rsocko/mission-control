@@ -124,12 +124,6 @@ export default function TodayPage() {
       toast.error('Failed to move task to project');
     }
   }, [projects, setItems]);
-  const totalMinutes = useMemo(
-    () => scheduled
-      .filter((task) => task.status !== 'cancelled')
-      .reduce((sum, task) => sum + (task.estimatedDuration || 30), 0),
-    [scheduled],
-  );
   const suggestionTasks = useMemo(() => Object.values(suggestions).flat(), [suggestions]);
   const selectedSuggestion = useMemo(
     () => suggestionTasks.find((item) => item.id === selectedTaskId)
@@ -472,7 +466,6 @@ export default function TodayPage() {
         detailOpen={Boolean(selectedTaskId && detailSurface === 'desktop' && detailMode === 'panel')}
         todaySidebarProps={{
           suggestions,
-          totalMinutes,
           whatsNextLoading: actions.whatsNextLoading,
           onAddToDay: actions.addToDay,
           onNotToday: actions.skipSuggestionForToday,

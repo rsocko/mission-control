@@ -77,13 +77,13 @@ describe('My Day desktop layout', () => {
     expect(timelineSource).toContain('!isInactiveTaskStatus(i.status)');
     expect(timelineSource).toContain("s.status !== 'cancelled'");
     expect(source).toContain(".filter((task) => task.status !== 'cancelled')");
-    expect(pageSource).toContain(".filter((task) => task.status !== 'cancelled')");
   });
 
   it('constrains the desktop suggestions panel so expanded groups remain scrollable', () => {
     expect(pageSource).toContain('<TodayUtilityPanels');
     expect(sidebarSource).toContain('flex h-full min-h-0 w-80');
     expect(sidebarSource).toContain('min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain');
+    expect(sidebarSource).not.toContain('Quick Schedule');
   });
 
   it('persists independent utility panes while protecting constrained task detail', () => {

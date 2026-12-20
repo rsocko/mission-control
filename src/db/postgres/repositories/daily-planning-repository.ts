@@ -28,6 +28,7 @@ import type {
   WeeklyOneThingRecord,
 } from '@/db/persistence/daily-planning';
 import { createPostgresAIDailyPlanningExtensions } from './ai-workflow-repository';
+import { myDaySuggestionOrder } from '@/db/persistence/my-day-suggestion-order';
 
 const BATCH_SIZE = 400;
 
@@ -890,25 +891,17 @@ export function createPostgresDailyPlanningPersistence(
               AND (
                 t.due_date <= $1
                 OR t.priority IN ('critical', 'high')
-                OR t.planning_horizon IN ('now', 'next')
+                OR t.planning_horizon IN ('next', 'soon')
                 OR t.push_count >= 2
               )
-            ORDER BY
-              CASE
-                WHEN t.due_date < $2 THEN 0
-                WHEN t.due_date = $2 THEN 1
-                WHEN t.priority = 'critical' THEN 2
-                WHEN t.priority = 'high' THEN 3
-                WHEN t.planning_horizon = 'now' THEN 4
-                WHEN t.planning_horizon = 'next' THEN 5
-                WHEN t.push_count >= 2 THEN 6
-                ELSE 7
-              END,
-              CASE WHEN t.due_date < $2 THEN t.due_date END DESC,
-              t.due_date,
-              t.push_count DESC,
-              t.updated_at DESC,
-              t.id
+              AND NOT EXISTS (
+                SELECT 1 FROM my_day_items m WHERE m.task_id = t.id AND m.date = $2
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM my_day_suggestion_exclusions e
+                WHERE e.task_id = t.id AND e.date = $2
+              )
+            ORDER BY ${myDaySuggestionOrder('$2')}
             LIMIT $3
           `, [input.dueThrough, input.date, limit], recommendationExcluded),
           listSuggestions(`

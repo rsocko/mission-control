@@ -778,9 +778,23 @@ export function SearchCommand({ features }: { features?: SearchFeatures | null }
                         Filters
                         {hasActiveFilters && (
                           <span className="ml-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[var(--accent-400)] text-[9px] font-bold text-[var(--surface-0)]">
-                            {(filters.source ? 1 : 0) + (filters.status ? 1 : 0) + (filters.type !== 'all' ? 1 : 0)}
+                            {(filters.source ? 1 : 0) + (filters.status ? 1 : 0) + (filters.type !== 'all' ? 1 : 0) + (!filters.excludeDone ? 1 : 0)}
                           </span>
                         )}
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-pressed={!filters.excludeDone}
+                        onClick={() => updateFilters((f) => ({ ...f, excludeDone: !f.excludeDone }))}
+                        className={cn(
+                          'rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-400)]',
+                          filters.excludeDone
+                            ? 'bg-[var(--surface-1)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                            : 'bg-[var(--accent-900)]/30 text-[var(--accent-300)]',
+                        )}
+                      >
+                        {filters.excludeDone ? 'Completed hidden · Include' : 'Completed included · Hide'}
                       </button>
 
                       {/* Result count and timing */}
@@ -793,7 +807,7 @@ export function SearchCommand({ features }: { features?: SearchFeatures | null }
 
                     {/* Refiner pills */}
                     <AnimatePresence>
-                      {showFilters && results.length > 0 && (
+                      {showFilters && (
                         <motion.div
                           className="mt-2.5 space-y-2"
                           initial={{ height: 0, opacity: 0 }}
@@ -864,22 +878,6 @@ export function SearchCommand({ features }: { features?: SearchFeatures | null }
                               ))}
                             </div>
                           )}
-
-                          {/* Include done toggle */}
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => updateFilters((f) => ({ ...f, excludeDone: !f.excludeDone }))}
-                              className={cn(
-                                'rounded-md px-2 py-0.5 text-[11px] transition-colors duration-100',
-                                !filters.excludeDone
-                                  ? 'bg-[var(--accent-900)]/40 text-[var(--accent-300)]'
-                                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-1)] hover:text-[var(--text-primary)]'
-                              )}
-                            >
-                              Include done
-                            </button>
-                          </div>
 
                           {hasActiveFilters && (
                             <button
@@ -1029,9 +1027,9 @@ export function SearchCommand({ features }: { features?: SearchFeatures | null }
                               onClick={clearFilters}
                               className="text-[var(--accent-400)] hover:underline"
                             >
-                              Clear filters to see all {results.length} result{results.length !== 1 ? 's' : ''}
+                              Clear filters
                             </button>
-                          ) : 'Try different keywords or a broader phrase.'}
+                          ) : 'All words must match. Try fewer or different keywords.'}
                         </p>
                       </div>
                     ) : null}

@@ -678,23 +678,46 @@ export function createSqliteDailyPlanningPersistence(
           AND ${activeVisibleTask('t')}`;
 
         const carriedIds = (sqlite.prepare(`
-          SELECT task_id AS taskId FROM my_day_items
-          GROUP BY task_id HAVING COUNT(*) >= ?
-          ORDER BY task_id
-        `).all(query.carriedForwardMinimum) as Array<{ taskId: string }>)
+          SELECT m.task_id AS taskId FROM my_day_items m
+          INNER JOIN tasks t ON t.id = m.task_id
+          WHERE ${openTopVisible}
+            AND (t.due_date IS NULL OR substr(t.due_date, 1, 10) <= ?)
+            AND NOT EXISTS (
+              SELECT 1 FROM task_schedules s
+              WHERE s.task_id = t.id AND substr(s.scheduled_date, 1, 10) > ?
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM my_day_items today WHERE today.task_id = t.id AND today.date = ?
+            )
+          GROUP BY m.task_id HAVING COUNT(*) >= ?
+          ORDER BY m.task_id
+        `).all(query.date, query.date, query.date, query.carriedForwardMinimum) as Array<{ taskId: string }>)
           .map((row) => row.taskId)
           .filter((taskId) => !excluded.has(taskId));
 
         const signalRows = query.frictionEventTypes.length > 0
           ? sqlite.prepare(`
-              SELECT task_id AS taskId, COUNT(*) AS count
-              FROM task_history_events
-              WHERE event_type IN (${placeholders(query.frictionEventTypes.length)})
-                AND occurred_at >= ?
-              GROUP BY task_id
-              ORDER BY COUNT(*) DESC, task_id
+              SELECT h.task_id AS taskId, COUNT(*) AS count
+              FROM task_history_events h
+              INNER JOIN tasks t ON t.id = h.task_id
+              WHERE h.event_type IN (${placeholders(query.frictionEventTypes.length)})
+                AND h.occurred_at >= ?
+                AND ${openTopVisible}
+                AND (t.due_date IS NULL OR substr(t.due_date, 1, 10) <= ?)
+                AND NOT EXISTS (
+                  SELECT 1 FROM task_schedules s
+                  WHERE s.task_id = t.id AND substr(s.scheduled_date, 1, 10) > ?
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM my_day_items m WHERE m.task_id = t.id AND m.date = ?
+                )
+              GROUP BY h.task_id
+              ORDER BY COUNT(*) DESC, h.task_id
               LIMIT ?
-            `).all(...query.frictionEventTypes, query.frictionSince, limit) as Array<{
+            `).all(
+              ...query.frictionEventTypes, query.frictionSince, query.date,
+              query.date, query.date, limit,
+            ) as Array<{
               taskId: string;
               count: number;
             }>
@@ -803,9 +826,17 @@ export function createSqliteDailyPlanningPersistence(
             repeatedlyRescheduled: listSuggestions(`
               SELECT ${SUGGESTION_COLUMNS} FROM tasks t
               WHERE t.push_count >= 2 AND ${openTopVisible}
+                AND (t.due_date IS NULL OR substr(t.due_date, 1, 10) <= ?)
+                AND NOT EXISTS (
+                  SELECT 1 FROM task_schedules s
+                  WHERE s.task_id = t.id AND substr(s.scheduled_date, 1, 10) > ?
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM my_day_items m WHERE m.task_id = t.id AND m.date = ?
+                )
               ORDER BY t.push_count DESC, t.due_date, t.id
               LIMIT ?
-            `, [limit], excluded),
+            `, [query.date, query.date, query.date, limit], excluded),
           },
         };
       },

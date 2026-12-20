@@ -16,6 +16,7 @@ import { RECENTLY_DUE_SUGGESTION, REPLANNING_SUGGESTION, type SuggestionGroups, 
 import { TaskBlockedBadge, TaskStatusIndicator } from '@/components/task-list/TaskStatusIndicator';
 import { NEXT_7_DAYS_LABEL } from '@/lib/tasks/due-window';
 import { resolveSuggestionGroupColors } from './suggestion-group-colors';
+import { AttentionIndicators, AttentionLegend } from './AttentionIndicators';
 
 interface MobileSuggestionsProps {
   suggestions: SuggestionGroups;
@@ -36,16 +37,18 @@ interface GroupConfig {
   defaultSortDirection?: 'asc' | 'desc';
   description?: string;
   learnMoreHref?: string;
+  attentionLegend?: boolean;
 }
 
 const GROUPS: GroupConfig[] = [
   {
-    key: 'planningSignals',
+    key: 'needsAttention',
     title: REPLANNING_SUGGESTION.title,
     icon: <RotateCcw size={16} />,
-    color: 'rose',
+    color: 'orange',
     description: REPLANNING_SUGGESTION.description,
     learnMoreHref: REPLANNING_SUGGESTION.insightsHref,
+    attentionLegend: true,
   },
   { key: 'planningNext', title: 'Planned for Next', icon: <TimerReset size={16} />, color: 'emerald' },
   { key: 'yesterday', title: "Yesterday's Incomplete", icon: <History size={16} />, color: 'amber' },
@@ -55,7 +58,6 @@ const GROUPS: GroupConfig[] = [
     icon: <CalendarClock size={16} />,
     color: 'amber',
     sortable: true,
-    description: RECENTLY_DUE_SUGGESTION.description,
   },
   {
     key: 'overdue',
@@ -69,8 +71,6 @@ const GROUPS: GroupConfig[] = [
   { key: 'dueThisWeek', title: NEXT_7_DAYS_LABEL, icon: <Calendar size={16} />, color: 'cyan', sortable: true },
   { key: 'highPriority', title: 'High Priority', icon: <Flame size={16} />, color: 'orange' },
   { key: 'recentlyAdded', title: 'Recently Added', icon: <Plus size={16} />, color: 'emerald' },
-  { key: 'carriedForward', title: 'Carried Forward', icon: <RotateCcw size={16} />, color: 'rose' },
-  { key: 'repeatedlyRescheduled', title: 'Repeatedly Rescheduled', icon: <CalendarClock size={16} />, color: 'amber' },
 ];
 
 const COLOR_STYLES: Record<string, { header: string; border: string; bg: string }> = {
@@ -164,6 +164,7 @@ export function MobileSuggestions({
                     defaultSortDirection,
                     description,
                     learnMoreHref,
+                    attentionLegend,
                   }) => {
                     const tasks = suggestions[key] ?? [];
                     if (tasks.length === 0) return null;
@@ -179,6 +180,7 @@ export function MobileSuggestions({
                         defaultSortDirection={defaultSortDirection}
                         description={description}
                         learnMoreHref={learnMoreHref}
+                        attentionLegend={attentionLegend}
                         expanded={expandedGroup === key}
                         onToggle={handleGroupToggle}
                         onAdd={onAddToDay}
@@ -206,6 +208,7 @@ function MobileSuggestionAccordion({
   defaultSortDirection = 'asc',
   description,
   learnMoreHref,
+  attentionLegend,
   expanded,
   onToggle,
   onAdd,
@@ -220,6 +223,7 @@ function MobileSuggestionAccordion({
   defaultSortDirection?: 'asc' | 'desc';
   description?: string;
   learnMoreHref?: string;
+  attentionLegend?: boolean;
   expanded: boolean;
   onToggle: (key: keyof SuggestionGroups) => void;
   onAdd: (taskId: string) => void;
@@ -298,14 +302,11 @@ function MobileSuggestionAccordion({
           >
             {description && (
               <div className="border-b border-[var(--border-subtle)] px-4 py-3 text-xs leading-relaxed text-[var(--text-muted)]">
-                {description}
+                {attentionLegend ? <AttentionLegend /> : description}
                 {learnMoreHref && (
-                  <>
-                    {' '}
-                    <a className="font-medium text-[var(--accent-400)] underline-offset-2 active:underline" href={learnMoreHref}>
-                      View planning friction insights
-                    </a>
-                  </>
+                  <a className="ml-2 inline-block font-medium text-[var(--accent-400)] underline-offset-2 active:underline" href={learnMoreHref} aria-label="View planning friction insights">
+                    Insights
+                  </a>
                 )}
               </div>
             )}
@@ -338,13 +339,16 @@ function MobileSuggestionAccordion({
                     <ConnectorIcon type={task.connectorType} size={14} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm text-[var(--text-primary)] truncate">{task.title}</span>
-                      {task.dueDate && (
-                        <span className={`block text-xs mt-0.5 ${task.dueDate < getLocalToday() ? 'text-red-400' : 'text-[var(--text-muted)]'}`}>
-                          {formatDueDate(task.dueDate)}
-                        </span>
-                      )}
-                      <TaskBlockedBadge status={task.status} microStatus={task.microStatus} className="mt-1" />
-                      {(task.pushCount ?? 0) >= 2 && (
+                      <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                        {task.dueDate && (
+                          <span className={`whitespace-nowrap text-xs ${task.dueDate < getLocalToday() ? 'text-red-400' : 'text-[var(--text-muted)]'}`}>
+                            {formatDueDate(task.dueDate)}
+                          </span>
+                        )}
+                        <TaskBlockedBadge status={task.status} microStatus={task.microStatus} />
+                        {task.attentionIndicators && <AttentionIndicators indicators={task.attentionIndicators} />}
+                      </span>
+                      {!task.attentionReasons && (task.pushCount ?? 0) >= 2 && (
                         <span className="mt-0.5 block text-xs text-amber-400">
                           Rescheduled {task.pushCount ?? 0} times
                         </span>

@@ -4005,6 +4005,8 @@ class PostgresTaskMutationRepository implements TaskMutationRepository {
             status: 'todo',
             localDisposition: 'active',
             dueDate: successor.dueDate,
+            pushCount: 0,
+            snoozedUntil: null,
             createdAt: request.now,
             updatedAt: request.now,
             completedAt: null,

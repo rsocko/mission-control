@@ -1,4 +1,5 @@
 import type { ScoreBreakdown } from '@/lib/smart-score';
+import type { PlanningAttentionIndicators } from '@/lib/tasks/planning-attention';
 import type { LocalDisposition, TaskEditPolicy, TaskItem, TaskSourceModel } from '@/types';
 
 export type EnergyLevel = 'high' | 'medium' | 'low';
@@ -94,6 +95,8 @@ export interface SuggestionTask {
   dueDate: string | null;
   pushCount?: number;
   planningSignalCount?: number;
+  attentionReasons?: string[];
+  attentionIndicators?: PlanningAttentionIndicators;
   connectorType: string;
   connectorInstanceId: string;
   sourceId?: string | null;
@@ -105,6 +108,7 @@ export interface SuggestionTask {
 }
 
 export interface SuggestionGroups {
+  needsAttention: SuggestionTask[];
   planningSignals: SuggestionTask[];
   planningNext: SuggestionTask[];
   yesterday: SuggestionTask[];
@@ -120,8 +124,8 @@ export interface SuggestionGroups {
 }
 
 export const REPLANNING_SUGGESTION = {
-  title: 'May Need Replanning',
-  description: 'Tasks with recent missed commitments, elapsed time blocks, overdue transitions, snooze extensions, or due dates moved later.',
+  title: 'Needs Attention',
+  description: 'Planning signals and repeat activity.',
   insightsHref: '/insights#planning-friction',
 } as const;
 
@@ -180,6 +184,7 @@ export interface SaveTemplateTask {
 }
 
 export const EMPTY_SUGGESTION_GROUPS: SuggestionGroups = {
+  needsAttention: [],
   planningSignals: [],
   planningNext: [],
   yesterday: [],

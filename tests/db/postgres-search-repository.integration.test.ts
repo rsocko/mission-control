@@ -100,6 +100,48 @@ describePostgres('PostgreSQL keyword search repository integration', () => {
     expect(results.find((result) => result.id === task.id)?.highlights?.title).toContain('<mark>');
   });
 
+  it('matches all word prefixes across fields and uses the same matches for facets', async () => {
+    const suffix = randomUUID().replaceAll('-', '');
+    const first = `quokka${suffix}`;
+    const second = `zephyr${suffix}`;
+    const source = `prefix-source-${suffix}`;
+    const match = await insertTask({
+      id: `search-prefix-match-${suffix}`,
+      title: `${first}forest review`,
+      description: `Coordinate ${second}castle`,
+      sourceListName: source,
+    });
+    const partial = await insertTask({
+      id: `search-prefix-partial-${suffix}`,
+      title: `${first}forest only`,
+      sourceListName: source,
+    });
+    await Promise.all([search.indexTask(match), search.indexTask(partial)]);
+
+    const query = `${second} ${first}`;
+    const results = await search.search(query, { type: 'tasks', source });
+    expect(results.map((result) => result.id)).toEqual([match.id]);
+    expect(results[0].highlights?.title).toContain('<mark>');
+    const facets = await search.facets(query, { type: 'tasks', source });
+    expect(facets.sources).toContainEqual({ value: source, count: 1 });
+    expect(await search.search(`"${first}forest ${second}castle"`, { type: 'tasks', source })).toEqual([]);
+  });
+
+  it('applies prefix matching to notifications and their facets', async () => {
+    const suffix = randomUUID().replaceAll('-', '');
+    const first = `quokka${suffix}`;
+    const second = `zephyr${suffix}`;
+    const id = `search-prefix-notification-${suffix}`;
+    await insertNotification(id, `${first}forest alert`);
+    await search.indexNotification({ id, title: `${first}forest alert`, body: `${second}castle`, category: 'system' });
+
+    const query = `${second} ${first}`;
+    const results = await search.search(query, { type: 'notifications' });
+    expect(results.map((result) => result.id)).toContain(id);
+    expect((await search.facets(query, { type: 'notifications' })).statuses)
+      .toContainEqual({ value: 'system', count: 1 });
+  });
+
   it('ranks exact titles before title prefixes and other lexical matches', async () => {
     const query = `mercuryranking${randomUUID().replaceAll('-', '')}`;
     const fixtures = [

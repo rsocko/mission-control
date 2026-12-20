@@ -66,6 +66,11 @@ Pending tasks appear as editable chips before creation.
 After a task is saved, its suggestions remain available until you begin typing
 the next task, dismiss them, or they time out.
 
+Tag suggestions use existing tags whose names match the task or list, or tags
+used on substantially similar task titles from the same source. They do not
+create new tags or rely on source, list, or project popularity alone. Review
+and apply suggestions explicitly.
+
 Quick Add shows **Saving...** while a request is pending and stops waiting after
 30 seconds. Failed items stay as pending chips with an error explaining what
 happened. Press **Add** to retry them: each item keeps its creation ID, so a lost

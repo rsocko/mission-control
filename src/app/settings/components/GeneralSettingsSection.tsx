@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  Loader2, Clock, CheckCircle2, Sparkles, GripVertical, Trash2, Plus, Zap, Check, PenLine, X, CalendarDays,
+  Clock, Sparkles, GripVertical, Trash2, Plus, Zap, Check, PenLine, X, CalendarDays,
 } from 'lucide-react';
 import {
   Select,
@@ -54,25 +54,32 @@ const COMMON_TIMEZONES = [
 ];
 
 function GeneralSettingsSection() {
-  const [timezone, setTimezone] = useState<string>('');
+  const [timezone, setTimezone] = useState<string | null>(null);
   const [detectedTz, setDetectedTz] = useState<string>('');
+  const [serverDefault, setServerDefault] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [timezoneError, setTimezoneError] = useState<string | null>(null);
   const [animationEnabled, setAnimationEnabled] = useState(true);
   const [quickAddPreferences, setQuickAddPreferencesState] = useState<QuickAddPreferences>(DEFAULT_QUICK_ADD_PREFERENCES);
 
   useEffect(() => {
-    // Detect browser timezone
     const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     setDetectedTz(browserTz);
 
-    // Fetch saved timezone from settings
     fetch('/api/settings/mode')
-      .then(r => r.json())
-      .then(d => {
-        setTimezone(d.timezone || browserTz);
+      .then(r => {
+        if (!r.ok) throw new Error('Failed to load timezone');
+        return r.json();
       })
-      .catch(() => setTimezone(browserTz));
+      .then(d => {
+        if (typeof d.effectiveTimezone !== 'string' || !d.effectiveTimezone) {
+          throw new Error('Missing effective timezone');
+        }
+        setTimezone(d.effectiveTimezone);
+        setServerDefault(!d.timezone);
+      })
+      .catch(() => setTimezoneError('Could not load the current timezone. Reload the page to try again.'));
 
     // Load completion animation preference
     const stored = localStorage.getItem(COMPLETION_ANIMATION_KEY);
@@ -91,21 +98,41 @@ function GeneralSettingsSection() {
   }
 
   async function saveTimezone(tz: string) {
-    setTimezone(tz);
+    if (saving || !timezone || !tz) return;
     setSaving(true);
     setSaved(false);
+    setTimezoneError(null);
     try {
-      await fetch('/api/settings/mode', {
+      const response = await fetch('/api/settings/mode', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ timezone: tz }),
       });
+      if (!response.ok) {
+        if (response.status >= 500) {
+          setTimezone(null);
+          setTimezoneError('Could not confirm the timezone change. Reload the page to check it.');
+          return;
+        }
+        const data = await response.json().catch(() => null);
+        setTimezoneError(
+          data?.code === 'RELATIVE_REMINDER_TIMEZONE_CONFLICT'
+            ? 'Some relative reminders would become invalid or past. Update them before changing the timezone.'
+            : 'Could not save the timezone. Try again.',
+        );
+        return;
+      }
+      const data = await response.json();
+      if (data.timezone !== tz) throw new Error('Timezone update was not confirmed');
+      setTimezone(data.timezone);
+      setServerDefault(false);
       setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
     } catch {
-      // Revert on error
+      setTimezone(null);
+      setTimezoneError('Could not confirm the timezone change. Reload the page to check it.');
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   }
 
   return (
@@ -118,14 +145,15 @@ function GeneralSettingsSection() {
           <h3 data-settings-subsection="timezone" className="scroll-mt-6 text-sm font-medium text-[var(--text-primary)]">Timezone</h3>
         </div>
         <p className="text-xs text-[var(--text-tertiary)] mb-3">
-          Used for calendar events, due dates, scheduling, and the daily timeline. 
-          Your browser detected: <span className="font-mono text-[var(--text-secondary)]">{detectedTz}</span>
+          Used for calendar events, due dates, scheduling, and reminders.
+          Changing it can move relative reminders.
         </p>
 
+        <p className="mb-1 text-xs text-[var(--text-secondary)]">Current timezone</p>
         <div className="flex items-center gap-3">
-          <Select value={timezone} onValueChange={(v) => saveTimezone(v)}>
-            <SelectTrigger className="flex-1 max-w-sm px-3 py-2 text-sm bg-[var(--surface-1)] border border-[var(--border)] rounded-md text-[var(--text-primary)]">
-              <SelectValue />
+          <Select value={timezone ?? ''} onValueChange={(v) => void saveTimezone(v)} disabled={!timezone || saving}>
+            <SelectTrigger aria-label="Current timezone" className="flex-1 max-w-sm px-3 py-2 text-sm bg-[var(--surface-1)] border border-[var(--border)] rounded-md text-[var(--text-primary)]">
+              <SelectValue placeholder={timezoneError ? 'Timezone unavailable' : 'Loading timezone...'} />
             </SelectTrigger>
             <SelectContent>
               {COMMON_TIMEZONES.map(tz => (
@@ -141,16 +169,23 @@ function GeneralSettingsSection() {
             </SelectContent>
           </Select>
 
-          {saving && <Loader2 size={16} className="animate-spin text-blue-400" />}
-          {saved && <CheckCircle2 size={16} className="text-green-400" />}
+          {saving && <span role="status" className="text-xs text-[var(--text-secondary)]">Saving...</span>}
+          {saved && <span role="status" className="text-xs text-green-400">Saved</span>}
         </div>
-
-        <button
-          onClick={() => saveTimezone(detectedTz)}
-          className="mt-3 text-xs text-blue-400 hover:text-blue-300 transition-colors"
-        >
-          Use browser timezone ({detectedTz})
-        </button>
+        {serverDefault && timezone && (
+          <p className="mt-2 text-xs text-[var(--text-tertiary)]">Using the server&apos;s default timezone.</p>
+        )}
+        {timezone && detectedTz && timezone !== detectedTz && (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void saveTimezone(detectedTz)}
+            className="mt-3 text-xs text-blue-400 hover:text-blue-300 disabled:opacity-50 transition-colors"
+          >
+            Use browser timezone ({detectedTz})
+          </button>
+        )}
+        {timezoneError && <p role="alert" className="mt-2 text-xs text-red-400">{timezoneError}</p>}
       </div>
 
       {/* Completion animation toggle */}

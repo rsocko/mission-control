@@ -488,6 +488,20 @@ export function describeDailyPlanningPersistenceContract(
       expect(await persistence.myDay.listSuggestionExclusions(PLANNING_DATE)).toEqual([]);
     });
 
+    it('prioritizes critical overdue suggestions using horizon and keeps them out of the day', async () => {
+      await harness.seedTasks([
+        { id: 'rank-normal', priority: 'high', dueDate: '2026-09-01' },
+        { id: 'rank-critical-soon', priority: 'critical', planningHorizon: 'soon', dueDate: '2026-09-01' },
+        { id: 'rank-critical-next', priority: 'critical', planningHorizon: 'next', dueDate: '2026-09-04' },
+        { id: 'rank-soon', planningHorizon: 'soon' },
+      ]);
+      const view = await persistence.myDay.dayView(dayViewQuery());
+      expect(view.suggestions.aiRecommended.map((task) => task.id)).toEqual([
+        'rank-critical-next', 'rank-critical-soon', 'rank-normal', 'rank-soon',
+      ]);
+      expect(view.items).toEqual([]);
+    });
+
     it('serializes weekly one-thing selection and stamps completion once', async () => {
       await harness.seedTasks([
         { id: 'ot-task', title: 'Ship it', status: 'in_progress' },

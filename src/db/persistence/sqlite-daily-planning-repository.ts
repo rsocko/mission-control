@@ -29,6 +29,7 @@ import type {
   WeeklyOneThingRecord,
 } from './daily-planning';
 import { createSqliteAIDailyPlanningExtensions } from './sqlite-ai-workflow-repository';
+import { myDaySuggestionOrder } from './my-day-suggestion-order';
 
 const BATCH_SIZE = 400;
 
@@ -772,28 +773,22 @@ export function createSqliteDailyPlanningPersistence(
                 AND (
                   t.due_date <= ?
                   OR t.priority IN ('critical', 'high')
-                  OR t.planning_horizon IN ('now', 'next')
+                  OR t.planning_horizon IN ('next', 'soon')
                   OR t.push_count >= 2
                 )
-              ORDER BY
-                CASE
-                  WHEN t.due_date < ? THEN 0
-                  WHEN t.due_date = ? THEN 1
-                  WHEN t.priority = 'critical' THEN 2
-                  WHEN t.priority = 'high' THEN 3
-                  WHEN t.planning_horizon = 'now' THEN 4
-                  WHEN t.planning_horizon = 'next' THEN 5
-                  WHEN t.push_count >= 2 THEN 6
-                  ELSE 7
-                END,
-                CASE WHEN t.due_date < ? THEN t.due_date END DESC,
-                t.due_date,
-                t.push_count DESC,
-                t.updated_at DESC,
-                t.id
+                AND NOT EXISTS (
+                  SELECT 1 FROM my_day_items m WHERE m.task_id = t.id AND m.date = ?
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM my_day_suggestion_exclusions e
+                  WHERE e.task_id = t.id AND e.date = ?
+                )
+              ORDER BY ${myDaySuggestionOrder('?')}
               LIMIT ?
             `, [
               query.dueThrough,
+              query.date,
+              query.date,
               query.date,
               query.date,
               query.date,

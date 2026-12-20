@@ -2,16 +2,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getSourceList: vi.fn(),
-  getSourceListRepair: vi.fn(async () => null),
+  getSourceListRepair: vi.fn(async (): Promise<ReturnType<typeof repair> | null> => null),
   beginSourceListRepair: vi.fn(),
   checkpointSourceListRepair: vi.fn(async () => true),
-  finalizeSourceListRepair: vi.fn(async () => 'completed' as const),
+  finalizeSourceListRepair: vi.fn(async (): Promise<'completed' | 'conflict'> => 'completed'),
   getConnector: vi.fn(),
   getConnectorCapabilities: vi.fn(async () => ({ write: true })),
   isConnectorEnabled: vi.fn(async () => true),
   runWithConnectorOperationLease: vi.fn(
     async (_id: string, _type: string, work: () => Promise<unknown>) => work(),
   ),
+  getTaskCorePersistence: vi.fn(),
+  findTaskMoveToListBySource: vi.fn(),
+  moveMicrosoftTodoTaskWithFence: vi.fn(),
 }));
 
 vi.mock('@/lib/connectors/management-service', () => ({
@@ -29,6 +32,12 @@ vi.mock('@/lib/connectors/capabilities', () => ({
 vi.mock('@/lib/sync/connector-lock', () => ({
   ConnectorOperationBusyError: class ConnectorOperationBusyError extends Error {},
   runWithConnectorOperationLease: mocks.runWithConnectorOperationLease,
+}));
+vi.mock('@/lib/tasks/core/runtime', () => ({
+  getTaskCorePersistence: mocks.getTaskCorePersistence,
+}));
+vi.mock('@/lib/connectors/microsoft-todo/fenced-list-move', () => ({
+  moveMicrosoftTodoTaskWithFence: mocks.moveMicrosoftTodoTaskWithFence,
 }));
 vi.mock('@/lib/logger', () => ({
   default: { error: vi.fn() },
@@ -85,6 +94,9 @@ describe('source-list emoji repair route', () => {
       replayed: false,
     });
     mocks.finalizeSourceListRepair.mockResolvedValue('completed');
+    mocks.getTaskCorePersistence.mockResolvedValue({
+      organization: { findTaskMoveToListBySource: mocks.findTaskMoveToListBySource },
+    });
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 202 })));
   });
 
@@ -232,6 +244,91 @@ describe('source-list emoji repair route', () => {
     );
     expect(connector.deleteList.mock.invocationCallOrder[0])
       .toBeLessThan(mocks.finalizeSourceListRepair.mock.invocationCallOrder[0]);
+  });
+
+  it('uses the task fence for Microsoft To Do list repair and does not delete a list with a blocked task', async () => {
+    const connector = {
+      type: 'microsoft-todo',
+      createList: vi.fn(async () => ({ id: 'new-list', displayName: 'Tasks' })),
+      moveTaskToList: vi.fn(async () => 'new-task'),
+      deleteList: vi.fn(async () => undefined),
+      graphFetch: vi.fn(async () => Response.json({
+        value: [{ id: 'task-1', title: 'Task', status: 'notStarted' }],
+      })),
+    };
+    mocks.getConnector.mockReturnValue(connector);
+    mocks.beginSourceListRepair.mockResolvedValueOnce({ repair: repair({ strategy: 'migrate' }), replayed: false });
+    mocks.findTaskMoveToListBySource.mockResolvedValueOnce({
+      id: 'local-task', connectorType: 'microsoft-todo', connectorInstanceId: 'todo-1',
+      sourceId: 'remote-list-1:task-1', sourceListId: 'remote-list-1',
+    });
+    mocks.moveMicrosoftTodoTaskWithFence.mockResolvedValueOnce({ status: 'busy' });
+    const { POST } = await import('@/app/api/source-lists/[id]/fix-emoji/route');
+    const response = await POST(new Request('http://localhost/api/source-lists/list-1/fix-emoji', {
+      method: 'POST', body: JSON.stringify({ strategy: 'migrate' }),
+    }), { params: Promise.resolve({ id: 'list-1' }) });
+    await response.text();
+
+    expect(mocks.moveMicrosoftTodoTaskWithFence).toHaveBeenCalledWith(expect.objectContaining({
+      taskId: 'local-task', sourceId: 'remote-list-1:task-1', targetListId: 'new-list',
+    }));
+    expect(connector.moveTaskToList).not.toHaveBeenCalled();
+    expect(connector.deleteList).not.toHaveBeenCalled();
+    expect(mocks.finalizeSourceListRepair).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'failed',
+      moveResults: [expect.objectContaining({ success: false, error: 'Task has an ongoing change; it was not moved' })],
+    }));
+  });
+
+  it('does not migrate a Microsoft To Do task without a unique local identity to fence', async () => {
+    const connector = {
+      type: 'microsoft-todo',
+      createList: vi.fn(async () => ({ id: 'new-list' })),
+      moveTaskToList: vi.fn(),
+      deleteList: vi.fn(),
+      graphFetch: vi.fn(async () => Response.json({ value: [{ id: 'task-1' }] })),
+    };
+    mocks.getConnector.mockReturnValue(connector);
+    mocks.beginSourceListRepair.mockResolvedValueOnce({ repair: repair({ strategy: 'migrate' }), replayed: false });
+    mocks.findTaskMoveToListBySource.mockResolvedValueOnce(null);
+    const { POST } = await import('@/app/api/source-lists/[id]/fix-emoji/route');
+    const response = await POST(new Request('http://localhost/api/source-lists/list-1/fix-emoji', {
+      method: 'POST', body: JSON.stringify({ strategy: 'migrate' }),
+    }), { params: Promise.resolve({ id: 'list-1' }) });
+    await response.text();
+    expect(mocks.moveMicrosoftTodoTaskWithFence).not.toHaveBeenCalled();
+    expect(connector.moveTaskToList).not.toHaveBeenCalled();
+    expect(connector.deleteList).not.toHaveBeenCalled();
+  });
+
+  it('does not replay a previously failed Microsoft To Do move with an unknown outcome', async () => {
+    const connector = {
+      type: 'microsoft-todo',
+      createList: vi.fn(),
+      moveTaskToList: vi.fn(),
+      deleteList: vi.fn(),
+    };
+    mocks.getConnector.mockReturnValue(connector);
+    mocks.beginSourceListRepair.mockResolvedValueOnce({
+      repair: repair({
+        strategy: 'migrate',
+        newListId: 'new-list',
+        taskSnapshot: [{ id: 'task-1', title: 'Task', status: 'notStarted' }],
+        moveResults: [{ taskId: 'task-1', title: 'Task', status: 'notStarted', success: false, error: 'timeout' }],
+      }),
+      replayed: true,
+    });
+    const { POST } = await import('@/app/api/source-lists/[id]/fix-emoji/route');
+    const response = await POST(new Request('http://localhost/api/source-lists/list-1/fix-emoji', {
+      method: 'POST', body: JSON.stringify({ strategy: 'migrate' }),
+    }), { params: Promise.resolve({ id: 'list-1' }) });
+    await response.text();
+    expect(connector.moveTaskToList).not.toHaveBeenCalled();
+    expect(mocks.moveMicrosoftTodoTaskWithFence).not.toHaveBeenCalled();
+    expect(mocks.checkpointSourceListRepair).toHaveBeenCalledWith(expect.objectContaining({
+      moveResults: [expect.objectContaining({ outcome: 'unknown' })],
+    }));
+    expect(connector.deleteList).not.toHaveBeenCalled();
   });
 
   it('returns a conflict without success-shaped output when CAS finalization fails', async () => {

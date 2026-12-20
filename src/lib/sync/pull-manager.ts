@@ -9,6 +9,7 @@ import type {
 import { resolvePersistedConnectorCapabilities } from '@/lib/connectors/resolved-capabilities';
 import { randomUUID } from 'crypto';
 import { syncLogger } from '@/lib/logger';
+import { SOURCE_RECURRENCE_PENDING } from '@/lib/recurrence/source-write-operation';
 
 import { syncEventBus } from './events';
 import { indexTasksForSearchBatch } from './search-indexer';
@@ -631,6 +632,7 @@ export async function upsertTasks(
             existing.syncStatus === 'pending_push'
             || existing.syncStatus === 'push_error'
             || existing.syncStatus === 'pushing'
+            || existing.syncStatus === SOURCE_RECURRENCE_PENDING
           ) {
             // The task has unpushed local edits, an active push, or a failed push attempt.
             // Only allow the remote to overwrite when it's a terminal status
@@ -646,7 +648,12 @@ export async function upsertTasks(
               existingBySourceId.set(remoteTask.sourceId, refreshed);
               existingById.set(existing.id, refreshed);
             }
-            if (forceTerminalSync && existing.syncStatus !== 'pushing') {
+            if (existing.syncStatus === SOURCE_RECURRENCE_PENDING && remoteTask.sourceListId) {
+              deferredSourceListIds.add(remoteTask.sourceListId);
+            }
+            if (forceTerminalSync
+              && existing.syncStatus !== 'pushing'
+              && existing.syncStatus !== SOURCE_RECURRENCE_PENDING) {
               pendingUpdates.push({ existing, remoteTask });
               audit.push({ action: 'conflict_resolved', taskTitle: remoteTask.title, taskSourceId: remoteTask.sourceId, taskId: existing.id, reason: 'Remote terminal status — forced sync (local pending edits cleared)' });
             } else {
@@ -674,6 +681,9 @@ export async function upsertTasks(
               && !!remoteTask.dueDate
               && remoteTask.dueDate > existing.dueDate;
             const existingMetadata = parseTaskMetadata(existing.metadata);
+            const needsGraphRevisionHydration = existing.connectorType === 'microsoft-todo'
+              && typeof existingMetadata.graphLastModifiedDateTime !== 'string'
+              && typeof remoteTask.metadata?.graphLastModifiedDateTime === 'string';
             const needsRemoteHydration = existing.connectorType === 'microsoft-todo'
               && Object.keys(existingMetadata).length === 0
               && !!remoteTask.metadata
@@ -698,6 +708,7 @@ export async function upsertTasks(
               || forceTerminalSync
               || recurringOccurrenceAdvanced
               || needsRemoteHydration
+              || needsGraphRevisionHydration
               || needsLinkedResourceHydration
               || needsDocumentDateHydration
               || needsGitHubCanonicalHydration
@@ -1386,10 +1397,13 @@ async function applyRemoteUpdate(
       latestTask.syncStatus === 'pending_push'
       || latestTask.syncStatus === 'push_error'
       || latestTask.syncStatus === 'pushing'
+      || latestTask.syncStatus === SOURCE_RECURRENCE_PENDING
     );
     if (
       hasPendingLocalMutation
-      && (!terminalStatusDiffers || latestTask.syncStatus === 'pushing')
+      && (!terminalStatusDiffers
+        || latestTask.syncStatus === 'pushing'
+        || latestTask.syncStatus === SOURCE_RECURRENCE_PENDING)
     ) {
       syncLogger.info({
         taskId: latestTask.id,
@@ -1400,7 +1414,7 @@ async function applyRemoteUpdate(
         task: null,
         conflictCount: 1,
         retryCount: attempt - 1,
-        deferred: false,
+        deferred: latestTask.syncStatus === SOURCE_RECURRENCE_PENDING,
         unchanged: false,
       };
     }

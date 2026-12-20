@@ -753,6 +753,8 @@ export interface TaskSchedulePatch {
 }
 
 export interface TaskCoreTaskPatch {
+  readonly sourceId?: string;
+  readonly sourceListId?: string | null;
   readonly title?: string;
   readonly description?: string | null;
   readonly status?: string;
@@ -1083,6 +1085,7 @@ export interface TaskMutationRequest {
   readonly expectedUpdatedAt: string;
   readonly expectedStatusForTerminalTransition: string | null;
   readonly now: string;
+  readonly sourceRecurrenceFence?: import('@/lib/recurrence/source-write-operation').SourceRecurrenceFence;
   readonly patch: TaskCoreTaskPatch;
   readonly schedulePatch?: TaskSchedulePatch;
   readonly replaceTagIds?: readonly string[];
@@ -2469,6 +2472,10 @@ export interface TaskOrganizationRepository {
 
   /* Within-source list moves -------------------------------------- */
   getTaskMoveToListContext(taskId: string): Promise<TaskMoveToListTaskRow | null>;
+  findTaskMoveToListBySource(
+    connectorInstanceId: string,
+    sourceId: string,
+  ): Promise<TaskMoveToListTaskRow | null>;
   /**
    * Applies the local side of a completed within-source move. The connector
    * call, if any, has already happened by the time this runs.

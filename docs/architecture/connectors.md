@@ -123,6 +123,36 @@ connectors are excluded from task field-policy and mutation surfaces.
 | Tyrion | Notifications only | — | — | — | — |
 | Monarch Money | Notifications only | — | — | — | — |
 
+### Microsoft To Do source recurrence
+
+Source-owned recurrence editing is experimental and disabled by default.
+`MC_ENABLE_MICROSOFT_TODO_SOURCE_RECURRENCE_WRITES=true` exposes it for
+controlled verification; do not enable it for production until Microsoft Graph
+ETag, conditional PATCH, clearing, and completion behavior have been verified
+against a dedicated test list. No live Microsoft account was used to verify
+this implementation. Work To Do and hidden Substrate-only lists remain read-only.
+
+The source remains responsible for creating occurrences. Supported edits preserve
+the source range, and removal requires confirmation. Lossy, unsupported, or
+unrecognized rules are not edited. A durable reservation excludes normal task
+mutations and generic push retries. A write is dispatched once with `If-Match`;
+an ambiguous outcome stays reserved instead of being retried. Checking its
+outcome can release a reservation known not to have dispatched or adopt a
+matching, newer source revision. If the source cannot prove the desired outcome,
+the operation remains locked and requires investigation; do not replay it.
+
+Microsoft To Do list moves use the same reservation, so they cannot overlap a
+source recurrence write. List-repair migration also requires each task to have
+a unique, synced Mission Control identity; tasks without one are left in the
+original list rather than moved without a fence. The destination creation and
+source deletion are each attempted once. If a move is rejected before any remote mutation, its reservation
+is released; an interrupted pre-dispatch reservation can also be released from
+task details. Once dispatch may have begun, an unconfirmed outcome remains
+locked for investigation rather than being retried or automatically unlocked.
+This includes source deletion failures, which may leave copies in both lists.
+These reservations coordinate Mission Control operations; they do not prevent
+concurrent changes made directly in Microsoft To Do.
+
 Notification-only classifies ordinary task production; it does not prohibit a
 connector-owned domain mirror. Finance uses optional `syncDomainData` to persist
 derived transaction context without creating connector-owned tasks. Mission

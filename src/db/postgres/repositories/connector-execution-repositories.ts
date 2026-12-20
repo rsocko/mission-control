@@ -216,7 +216,7 @@ async function updateTask(
     numberedSuffix = numberedSuffix.replaceAll(`?${index + 1}`, `$${suffixStart + index}`);
   }
   const result = await client.query(
-    `UPDATE tasks SET ${assignments} WHERE id = $${taskIndex} ${numberedSuffix}`,
+    `UPDATE tasks SET ${assignments} WHERE id = $${taskIndex} AND sync_status <> 'source_recurrence_pending' ${numberedSuffix}`,
     [...entries.map(([, value]) => value), taskId, ...suffixParams],
   );
   return result.rowCount ?? 0;
@@ -2037,7 +2037,7 @@ export function createPostgresConnectorExecutionRepositories(
 
       async updateTaskSourceId(taskId, sourceId) {
         return (await pool.query(
-          'UPDATE tasks SET source_id = $1 WHERE id = $2',
+          "UPDATE tasks SET source_id = $1 WHERE id = $2 AND sync_status <> 'source_recurrence_pending'",
           [sourceId, taskId],
         )).rowCount === 1;
       },
@@ -2200,7 +2200,7 @@ export function createPostgresConnectorExecutionRepositories(
               completed_at = $2,
               sync_status = 'synced',
               last_synced_at = $3
-            WHERE id = $4 AND status = $5
+            WHERE id = $4 AND status = $5 AND sync_status <> 'source_recurrence_pending'
           `,
           [
             input.status,
@@ -2324,7 +2324,8 @@ export function createPostgresConnectorExecutionRepositories(
 
       async markPendingPush(taskId) {
         return (await pool.query(
-          `UPDATE tasks SET sync_status = 'pending_push' WHERE id = $1`,
+          `UPDATE tasks SET sync_status = 'pending_push'
+           WHERE id = $1 AND sync_status <> 'source_recurrence_pending'`,
           [taskId],
         )).rowCount === 1;
       },
@@ -2425,7 +2426,7 @@ export function createPostgresConnectorExecutionRepositories(
       async archiveAndDeleteTask(taskId, reason, expectedFence) {
         return transaction(pool, async (client) => {
           const task = await getTask(client, taskId, true);
-          if (!task) return null;
+          if (!task || task.syncStatus === 'source_recurrence_pending') return null;
           // Identity-backed deletion re-reads every frozen fence inside this
           // transaction. A repoint, rebind, epoch bump, or locator move between
           // detection and archival makes the delete a no-op rather than a
@@ -3253,6 +3254,9 @@ export function createPostgresConnectorExecutionRepositories(
           for (const { id } of ids) {
             const task = await getTask(client, id, true);
             if (!task) continue;
+            if (task.syncStatus === 'source_recurrence_pending') {
+              throw new Error('Resolve the pending source recurrence update before changing task ownership');
+            }
             await assertGenericTaskMutationSupported(client, task.id);
             tasks.push(task);
           }
@@ -3299,6 +3303,10 @@ export function createPostgresConnectorExecutionRepositories(
             [taskId],
           );
           for (const task of ids) {
+            const current = await getTask(client, task.id, true);
+            if (current?.syncStatus === 'source_recurrence_pending') {
+              throw new Error('Resolve the pending source recurrence update before deleting the task');
+            }
             await assertGenericTaskDeletionSupported(client, task.id);
           }
           for (const task of ids) await deleteTaskRows(client, task.id);

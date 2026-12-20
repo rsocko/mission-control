@@ -84,6 +84,15 @@ describe.skipIf(!connectionString)('PostgreSQL daily-planning adapter', () => {
           ]);
         }
       },
+      async seedFrictionEvents(taskId, count) {
+        for (let index = 0; index < count; index++) {
+          await pool.query(`
+            INSERT INTO task_history_events (
+              task_id, event_type, occurred_at, recorded_at, provenance
+            ) VALUES ($1, 'due_date_pushed', $2, $2, 'contract')
+          `, [taskId, '2026-09-04T12:00:00.000Z']);
+        }
+      },
       async countPlanningSignals(taskId, eventType) {
         const { rows } = await pool.query<{ count: number }>(
           `SELECT COUNT(*)::int AS count FROM task_history_events

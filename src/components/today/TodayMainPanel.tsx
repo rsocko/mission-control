@@ -68,6 +68,7 @@ import {
 import { AIRecommendation } from '@/components/today/AIRecommendation';
 import { EnergyCheckIn, EnergyIndicator } from '@/components/today/EnergyCheckIn';
 import { Focus3Panel } from '@/components/today/Focus3Panel';
+import { useTodaySectionCollapsed } from '@/components/today/useTodaySectionCollapsed';
 import { InteractiveTimeline } from '@/components/today/InteractiveTimeline';
 import { MobileSuggestions } from '@/components/today/MobileSuggestions';
 import { MyDayTaskGroup } from '@/components/today/MyDayTaskGroup';
@@ -1167,20 +1168,29 @@ export function InProgressPanel({
   onSelectTask: (taskId: string) => void;
   onStartFocus: (item: MyDayItem) => void;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const { collapsed, setCollapsed } = useTodaySectionCollapsed('in-progress');
 
   return (
     <section className="overflow-hidden rounded-[var(--radius-lg)] border border-blue-500/35 bg-[var(--surface-1)]">
       <div className="flex items-center justify-between border-b border-blue-500/15 px-4 py-3">
-        <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.15em] text-blue-300">
-          <CircleDot size={13} className="text-blue-400" />
-          In Progress
-          <span className="text-blue-400">({items.length})</span>
+        <h3 className="min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={() => setCollapsed(!collapsed)}
+            aria-expanded={!collapsed}
+            aria-controls="my-day-in-progress-tasks"
+            aria-label="In Progress"
+            className="flex w-full min-w-0 items-center gap-2 rounded text-left text-xs font-semibold uppercase tracking-[0.15em] text-blue-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            <CircleDot size={13} className="text-blue-400" />
+            In Progress
+            <span className="text-blue-400">({items.length})</span>
+          </button>
         </h3>
         <Tooltip content={collapsed ? 'Expand In Progress' : 'Collapse In Progress'}>
           <button
             type="button"
-            onClick={() => setCollapsed((current) => !current)}
+            onClick={() => setCollapsed(!collapsed)}
             aria-expanded={!collapsed}
             aria-controls="my-day-in-progress-tasks"
             aria-label={collapsed ? 'Expand In Progress' : 'Collapse In Progress'}

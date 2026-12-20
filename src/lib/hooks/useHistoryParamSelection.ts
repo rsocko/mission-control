@@ -40,20 +40,25 @@ export function useHistoryParamSelection(param: string) {
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const closingRef = useRef(false);
 
-  useEffect(() => subscribeToAppHistory(() => {
-    const previous = selectedRef.current;
-    const next = selectedValue(param);
-    closingRef.current = false;
-    selectedRef.current = next;
-    setSelected(next);
-    if (previous && !next) {
-      const returnTarget = returnFocusRef.current;
-      returnFocusRef.current = null;
-      requestAnimationFrame(() => {
-        if (returnTarget?.isConnected) returnTarget.focus({ preventScroll: true });
-      });
-    }
-  }), [param]);
+  useEffect(() => {
+    const syncSelection = () => {
+      const previous = selectedRef.current;
+      const next = selectedValue(param);
+      closingRef.current = false;
+      selectedRef.current = next;
+      setSelected(next);
+      if (previous && !next) {
+        const returnTarget = returnFocusRef.current;
+        returnFocusRef.current = null;
+        requestAnimationFrame(() => {
+          if (returnTarget?.isConnected) returnTarget.focus({ preventScroll: true });
+        });
+      }
+    };
+    const unsubscribe = subscribeToAppHistory(syncSelection);
+    syncSelection();
+    return unsubscribe;
+  }, [param]);
 
   const updateSelection = useCallback<HistoryParamSelectionSetter>((action, options) => {
     const next = typeof action === 'function'

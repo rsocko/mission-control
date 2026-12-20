@@ -9,6 +9,7 @@ import { ApiErrors } from '@/lib/api-error';
 import { isPublicDemoMode } from '@/lib/public-demo';
 import { requireTaskEditPolicy, resolveTaskEditPolicies } from '@/lib/tasks/edit-policy';
 import { NEXT_7_DAYS } from '@/lib/tasks/due-window';
+import type { PlanningAttentionIndicators } from '@/lib/tasks/planning-attention';
 import {
   finalizePlanningSignalsIfDue,
   planningFrictionEventTypes,
@@ -58,7 +59,7 @@ function addDays(date: string, days: number): string {
 /**
  * GET /api/my-day — Get today's items with full task details + tags
  * Also returns grouped suggestions (yesterday, recentlyDue, overdue, dueToday,
- * dueThisWeek, highPriority, aiRecommended, recentlyAdded, carriedForward)
+ * dueThisWeek, highPriority, aiRecommended, recentlyAdded, needsAttention)
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -156,7 +157,46 @@ export async function GET(request: Request) {
       };
     }
 
+    type AttentionTask = ReturnType<typeof pickSuggestionFields> & {
+      attentionReasons: string[];
+      attentionIndicators: PlanningAttentionIndicators;
+      planningSignalCount?: number;
+    };
+    const attention = new Map<string, AttentionTask>();
+    function addAttention(
+      task: SuggestionRecord,
+      reason: string,
+      indicators: PlanningAttentionIndicators,
+    ) {
+      let entry = attention.get(task.id);
+      if (!entry) {
+        entry = { ...pickSuggestionFields(task), attentionReasons: [], attentionIndicators: {} };
+        attention.set(task.id, entry);
+      }
+      entry.attentionReasons.push(reason);
+      Object.assign(entry.attentionIndicators, indicators);
+      if (indicators.planningSignals !== undefined) entry.planningSignalCount = indicators.planningSignals;
+    }
+
+    for (const task of [...suggestionGroups.planningSignals]
+      .sort((left, right) => right.planningSignalCount - left.planningSignalCount)) {
+      addAttention(
+        task,
+        `${task.planningSignalCount} recent planning friction ${task.planningSignalCount === 1 ? 'signal' : 'signals'}`,
+        { planningSignals: task.planningSignalCount },
+      );
+    }
+    for (const task of suggestionGroups.repeatedlyRescheduled) {
+      addAttention(task, `Rescheduled ${task.pushCount} times`, { rescheduled: task.pushCount });
+    }
+    for (const task of suggestionGroups.carriedForward) {
+      addAttention(task, `On My Day at least ${CARRIED_FORWARD_MINIMUM} times`, {
+        myDayAppearancesAtLeast: CARRIED_FORWARD_MINIMUM,
+      });
+    }
+
     const shapedGroups = {
+      needsAttention: [...attention.values()],
       planningSignals: suggestionGroups.planningSignals
         .map((task) => ({
           ...pickSuggestionFields(task),

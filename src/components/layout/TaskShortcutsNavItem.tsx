@@ -21,6 +21,7 @@ interface TaskShortcutsNavItemProps {
   expanded: boolean;
   icon: ComponentType<{ size?: number; className?: string }>;
   iconColor?: string;
+  href?: string;
   open: boolean;
   onNavigate: () => void;
   onOpenChange: (open: boolean) => void;
@@ -108,6 +109,7 @@ export function TaskShortcutsNavItem({
   expanded,
   icon: Icon,
   iconColor,
+  href = '/all-tasks',
   open,
   onNavigate,
   onOpenChange,
@@ -133,7 +135,7 @@ export function TaskShortcutsNavItem({
       >
         <Tooltip content="All Tasks" placement="right" disabled={expanded}>
           <Link
-            href="/all-tasks"
+            href={href}
             aria-current={active ? 'page' : undefined}
             className="relative flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--surface-1)]"
           >
@@ -222,7 +224,7 @@ export function TaskShortcutsNavItem({
           <DropdownMenu.Separator className="my-1 h-px bg-[var(--border)]" />
           <DropdownMenu.Item onSelect={onNavigate} asChild>
             <Link
-              href="/all-tasks"
+              href={href}
               className="flex cursor-default items-center rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--accent-400)] outline-none data-[highlighted]:bg-[var(--surface-2)]"
             >
               View all tasks

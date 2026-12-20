@@ -117,11 +117,11 @@ export function ReminderPicker({
   const [open, setOpen] = useState(false);
   const [showCustom, setShowCustom] = useState(false);
   const [customTime, setCustomTime] = useState('09:00');
+  const [customDate, setCustomDate] = useState<Date | undefined>();
   const [relativeDueTime, setRelativeDueTime] = useState(
     dueTime ?? DEFAULT_RELATIVE_DUE_TIME,
   );
   const [saveError, setSaveError] = useState<string | null>(null);
-  const timeInputRef = useRef<HTMLInputElement>(null);
   const relativeTimeInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -167,16 +167,28 @@ export function ReminderPicker({
     void save({ reminderAt: d.toISOString() });
   }, [save]);
 
-  const handleCustomSelect = useCallback((day: Date | undefined) => {
-    if (!day) return;
-    const [h, m] = customTime.split(':').map(Number);
-    day.setHours(h, m, 0, 0);
-    // Don't allow past reminders
-    if (day <= new Date()) {
-      day.setHours(new Date().getHours() + 1, 0, 0, 0);
+  const handleCustomSave = useCallback(() => {
+    if (!customDate) {
+      setSaveError('Choose a date for the reminder.');
+      return;
     }
-    void save({ reminderAt: day.toISOString() });
-  }, [customTime, save]);
+    if (!/^\d{2}:\d{2}$/.test(customTime)) {
+      setSaveError('Choose a time for the reminder.');
+      return;
+    }
+    const [hours, minutes] = customTime.split(':').map(Number);
+    const selected = new Date(customDate);
+    selected.setHours(hours, minutes, 0, 0);
+    if (hours > 23 || minutes > 59 || selected.getHours() !== hours || selected.getMinutes() !== minutes) {
+      setSaveError('Choose a valid local time for the reminder.');
+      return;
+    }
+    if (selected <= new Date()) {
+      setSaveError('Choose a reminder date and time in the future.');
+      return;
+    }
+    void save({ reminderAt: selected.toISOString() });
+  }, [customDate, customTime, save]);
 
   const handleClear = useCallback(() => {
     void save({
@@ -389,7 +401,13 @@ export function ReminderPicker({
               <div className="border-t border-[var(--border-subtle)] my-1" />
 
               <button
-                onClick={() => setShowCustom(true)}
+                onClick={() => {
+                  const existing = value && !isPast ? new Date(value) : undefined;
+                  setCustomDate(existing);
+                  setCustomTime(existing ? format(existing, 'HH:mm') : '09:00');
+                  setSaveError(null);
+                  setShowCustom(true);
+                }}
                 disabled={saving}
                 className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-2)] transition-colors"
               >
@@ -546,9 +564,13 @@ export function ReminderPicker({
             <div>
               <DayPicker
                 mode="single"
-                onSelect={handleCustomSelect}
-                defaultMonth={new Date()}
-                disabled={{ before: new Date() }}
+                selected={customDate}
+                onSelect={(day) => {
+                  setCustomDate(day);
+                  setSaveError(null);
+                }}
+                defaultMonth={customDate ?? new Date()}
+                disabled={saving ? true : { before: new Date(new Date().setHours(0, 0, 0, 0)) }}
                 showOutsideDays
                 classNames={calendarClassNames}
               />
@@ -556,6 +578,7 @@ export function ReminderPicker({
                 <button
                   type="button"
                   onClick={() => setShowCustom(false)}
+                  disabled={saving}
                   className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
                 >
                   ← Back
@@ -563,13 +586,32 @@ export function ReminderPicker({
                 <div className="flex items-center gap-1.5">
                   <Clock size={12} className="text-[var(--text-muted)]" />
                   <input
-                    ref={timeInputRef}
                     type="time"
                     value={customTime}
-                    onChange={(e) => setCustomTime(e.target.value)}
+                    onChange={(e) => {
+                      setCustomTime(e.target.value);
+                      setSaveError(null);
+                    }}
+                    disabled={saving}
+                    aria-label="Reminder time"
                     className="text-xs bg-transparent border border-[var(--border-strong)] rounded px-1.5 py-0.5 text-[var(--text-secondary)] outline-none w-20"
                   />
                 </div>
+              </div>
+              {saveError && (
+                <p role="alert" className="border-t border-[var(--border-subtle)] px-3 py-2 text-xs leading-relaxed text-red-400">
+                  {saveError}
+                </p>
+              )}
+              <div className="border-t border-[var(--border-subtle)] px-3 py-2">
+                <button
+                  type="button"
+                  onClick={handleCustomSave}
+                  disabled={saving}
+                  className="w-full rounded-md bg-purple-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-purple-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 disabled:cursor-wait disabled:opacity-60"
+                >
+                  {saving ? 'Saving reminder…' : 'Set reminder'}
+                </button>
               </div>
             </div>
           )}

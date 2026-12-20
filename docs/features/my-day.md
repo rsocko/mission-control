@@ -72,6 +72,7 @@ Cancelled tasks already associated with the day appear in a separate collapsed s
   horizon, and due date refine the ordering.
 - Five suggestions are shown initially; **Show more** reveals additional
   candidates. **Not today** hides a suggestion from this shortlist for the day.
+- Hover, focus, or select a suggestion's help icon to see its ranking signals.
 - Suggestions never add a task to My Day without an explicit action.
 
 ### Energy Level
@@ -92,10 +93,14 @@ Cancelled tasks already associated with the day appear in a separate collapsed s
 - **Day Plan** — Rendered as an actionable plan you can accept or modify
 
 ### Planning Friction
-- **Repeatedly Rescheduled** surfaces open tasks whose due date has moved later at least twice
+- **Needs Attention** combines recent planning friction, tasks added to My Day
+  at least three times, and open tasks whose due date has moved later at least
+  twice. Each task appears once with compact indicators for its matching reasons.
 - A compact reschedule count appears on affected task rows
 - Initial due-date assignment, removing a date, and moving a date earlier do not count
 - This stays in the planning surface rather than creating interruptive notifications
+- New completion-anchored recurring occurrences start with no reschedule count
+  or inherited snooze; the completed occurrence retains its history.
 
 ### Focus Mode
 - **Start Focus** — Select a task to enter focus mode with timer
@@ -120,7 +125,7 @@ When on My Day, the global quick-add bar automatically sets `addToMyDay: true` s
 - Suggested for Today: task priority, due date, planning horizon, and reschedule count
 - Planning friction: lifetime `pushCount` plus immutable task-history signals for later due-date moves, missed My Day and Focus commitments, elapsed time blocks, overdue transitions, and snooze extensions
 - Microsoft To Do commitments: current My Day state plus a bounded three-day historical observation window when the Substrate response confirms the requested `CommittedDay`
-- Replanning: open tasks with recent planning-friction signals appear in the **May Need Replanning** suggestion group, which links to the Planning friction report in Insights
+- Needs Attention links to the Planning friction report in Insights. Tasks due or scheduled after the selected day are excluded; their history is retained, and they may reappear when that date arrives. My Day appearances and reschedule counts are lifetime measures, not necessarily recent missed commitments.
 
 ## Related
 

@@ -125,12 +125,11 @@ connectors are excluded from task field-policy and mutation surfaces.
 
 ### Microsoft To Do source recurrence
 
-Source-owned recurrence editing is experimental and disabled by default.
-`MC_ENABLE_MICROSOFT_TODO_SOURCE_RECURRENCE_WRITES=true` exposes it for
-controlled verification; do not enable it for production until Microsoft Graph
-ETag, conditional PATCH, clearing, and completion behavior have been verified
-against a dedicated test list. No live Microsoft account was used to verify
-this implementation. Work To Do and hidden Substrate-only lists remain read-only.
+Source-owned recurrence editing is available for supported Microsoft To Do
+tasks. Microsoft Graph ETag, conditional PATCH, clearing, and completion
+behavior have not yet been verified against a live Microsoft account; test with
+a dedicated list before relying on the feature. Work To Do and hidden
+Substrate-only lists remain read-only.
 
 The source remains responsible for creating occurrences. Supported edits preserve
 the source range, and removal requires confirmation. Lossy, unsupported, or

@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useHistoryParamSelection } from '@/lib/hooks/useHistoryParamSelection';
 import {
@@ -46,6 +47,19 @@ describe('useHistoryParamSelection', () => {
     expect(back).not.toHaveBeenCalled();
     expect(window.location.search).toBe('?keep=1&taskId=task-1');
     expect(window.history.state.__missionControlHistory.position).toBe(1);
+  });
+
+  it('synchronizes a navigation that completes before the subscription is installed', () => {
+    window.history.replaceState({}, '', '/today?taskId=task-1');
+    const { result } = renderHook(() => {
+      const selection = useHistoryParamSelection('taskId');
+      useLayoutEffect(() => {
+        window.history.replaceState({}, '', '/all-tasks');
+      }, []);
+      return selection;
+    });
+
+    expect(result.current[0]).toBeNull();
   });
 
   it('closes an in-app detail without navigating back', () => {

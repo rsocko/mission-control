@@ -91,6 +91,15 @@ describe('FTS authoritative filters', () => {
         title: 'Review the Mercury launch',
         description: 'Other lexical fixture',
       },
+      {
+        ...makeTask('prefix-cross-field', 'Prefix fixture', 'todo'),
+        title: 'Quokkaforest review',
+        description: 'Coordinate zephyrcastle',
+      },
+      {
+        ...makeTask('prefix-single-term', 'Prefix fixture', 'todo'),
+        title: 'Quokkaforest alone',
+      },
     ]);
     await database.default.insert(database.schema.notifications).values([
       ...Array.from({ length: 25 }, (_, index) => ({
@@ -119,7 +128,7 @@ describe('FTS authoritative filters', () => {
 
     searchFTS = fts.searchFTS;
     searchFTSFacets = fts.searchFTSFacets;
-  });
+  }, 60_000);
 
   it('applies task filters before the result limit', async () => {
     const results = await searchFTS('Quarterly planning', {
@@ -283,5 +292,13 @@ describe('FTS authoritative filters', () => {
       'ranking-title-body',
     ]));
     expect(results.map((result) => result.metadata.titleMatchRank)).toEqual([0, 1, 2, 2]);
+  });
+
+  it('matches every word prefix in any order across fields, including facets', async () => {
+    const results = await searchFTS('zephyr quokka', { type: 'tasks' });
+    expect(results.map((result) => result.id)).toEqual(['prefix-cross-field']);
+    const facets = await searchFTSFacets('zephyr quokka', { type: 'tasks' });
+    expect(facets.sources).toContainEqual({ value: 'Prefix fixture', count: 1 });
+    expect(await searchFTS('"quokkaforest zephyrcastle"', { type: 'tasks' })).toEqual([]);
   });
 });

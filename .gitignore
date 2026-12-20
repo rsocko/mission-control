@@ -2,6 +2,7 @@
 
 # ── Dependencies ────────────────────────────────────────────
 /node_modules
+/vendor/icon-picker/node_modules/
 /.pnp
 .pnp.*
 .yarn/*

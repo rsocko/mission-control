@@ -87,16 +87,19 @@ describe('SuggestionGroup task interactions', () => {
     expect(onSelect).toHaveBeenCalledWith('task-1');
   });
 
-  it('shows all attention reasons on the desktop task row', () => {
+  it('shows compact, accessible attention indicators on the desktop task row', () => {
     renderGroup({
       suggestion: {
         ...task,
         attentionReasons: ['1 recent planning friction signal', 'Rescheduled 3 times'],
+        attentionIndicators: { planningSignals: 1, rescheduled: 3, myDayAppearancesAtLeast: 3 },
       },
     });
 
-    expect(screen.getByText('1 recent planning friction signal · Rescheduled 3 times'))
-      .toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '1 recent planning friction signal' })).toHaveTextContent('1');
+    expect(screen.getByRole('img', { name: 'Rescheduled 3 times' })).toHaveTextContent('3');
+    expect(screen.getByRole('img', { name: 'On My Day at least 3 times' })).toHaveTextContent('3+');
+    expect(screen.queryByText(/recent planning friction signal ·/)).not.toBeInTheDocument();
   });
 
   it('uses a single spacing step between the status circle and connector icon', () => {

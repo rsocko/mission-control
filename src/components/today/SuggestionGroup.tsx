@@ -15,6 +15,7 @@ import { ConnectorIcon } from './SortableTaskRow';
 import { TaskBlockedBadge, TaskStatusIndicator } from '@/components/task-list/TaskStatusIndicator';
 import { canEditTaskField, taskFieldBlockedReason } from '@/lib/tasks/client-edit-policy';
 import type { SourceList, SuggestionTask } from './types';
+import { AttentionIndicators, AttentionLegend } from './AttentionIndicators';
 
 const PAGE_SIZE = 5;
 const ITEM_HEIGHT = 40;
@@ -50,6 +51,7 @@ interface SuggestionGroupProps {
   defaultSortDirection?: SortDirection;
   description?: string;
   learnMoreHref?: string;
+  attentionLegend?: boolean;
 }
 
 export function SuggestionGroup({
@@ -69,6 +71,7 @@ export function SuggestionGroup({
   defaultSortDirection = 'asc',
   description,
   learnMoreHref,
+  attentionLegend = false,
 }: SuggestionGroupProps) {
   const [expanded, setExpanded] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
@@ -150,14 +153,11 @@ export function SuggestionGroup({
           >
             {description && (
               <div className="border-b border-[var(--border-subtle)] px-3 py-2 text-xs leading-relaxed text-[var(--text-muted)]">
-                {description}
+                {attentionLegend ? <AttentionLegend /> : description}
                 {learnMoreHref && (
-                  <>
-                    {' '}
-                    <a className="font-medium text-[var(--accent-400)] hover:underline" href={learnMoreHref}>
-                      View planning friction insights
-                    </a>
-                  </>
+                  <a className="ml-2 inline-block font-medium text-[var(--accent-400)] hover:underline" href={learnMoreHref} aria-label="View planning friction insights">
+                    Insights
+                  </a>
                 )}
               </div>
             )}
@@ -283,9 +283,10 @@ function SuggestionRow({
           <ConnectorIcon type={task.connectorType} size={12} />
           <span className="min-w-0 flex-1">
             <span className="text-xs text-[var(--text-primary)] truncate block">{task.title}</span>
-            <span className="flex items-center gap-2">
-              {task.dueDate && <span className={`text-xs ${styles.header}`}>due {formatDueDate(task.dueDate)}</span>}
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {task.dueDate && <span className={`whitespace-nowrap text-xs ${styles.header}`}>due {formatDueDate(task.dueDate)}</span>}
               <TaskBlockedBadge status={task.status} microStatus={task.microStatus} />
+              {task.attentionIndicators && <AttentionIndicators indicators={task.attentionIndicators} />}
               {!task.attentionReasons && (task.pushCount ?? 0) >= 2 && (
                 <span
                   className="inline-flex items-center gap-0.5 text-xs text-amber-400"
@@ -303,11 +304,6 @@ function SuggestionRow({
                 </span>
               )}
             </span>
-            {task.attentionReasons && (
-              <span className="block text-xs text-[var(--text-secondary)]">
-                {task.attentionReasons.join(' · ')}
-              </span>
-            )}
           </span>
         </button>
         <Tooltip content="Add to My Day">

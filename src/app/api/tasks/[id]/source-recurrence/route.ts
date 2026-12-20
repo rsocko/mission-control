@@ -115,10 +115,6 @@ export async function POST(
     if (action !== 'write' && action !== 'reconcile') {
       return ApiErrors.badRequest('Invalid source recurrence action');
     }
-    if (action === 'write'
-      && process.env.MC_ENABLE_MICROSOFT_TODO_SOURCE_RECURRENCE_WRITES !== 'true') {
-      return ApiErrors.forbidden('Microsoft To Do source recurrence editing is disabled');
-    }
     const { id } = await params;
     const persistence = await getTaskCorePersistence();
     const context = await persistence.mutations.getTaskWriteContext(id);

@@ -70,6 +70,7 @@ function replanningGroups(): SuggestionGroups {
     needsAttention: [{
       ...suggestion(1),
       attentionReasons: ['2 recent planning friction signals', 'Rescheduled 3 times'],
+      attentionIndicators: { planningSignals: 2, rescheduled: 3, myDayAppearancesAtLeast: 3 },
     }],
   };
 }
@@ -203,7 +204,7 @@ describe('MobileSuggestions pagination', () => {
     expect(onNotToday).toHaveBeenCalledWith('task-1');
   });
 
-  it('shows recently due tasks as a focused recovery group', () => {
+  it('shows recently due tasks without an explanatory header', () => {
     render(
       <MobileSuggestions
         suggestions={{
@@ -219,7 +220,9 @@ describe('MobileSuggestions pagination', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Recently Due \(1\)/ }));
-    expect(screen.getByText(/due in the last 3 days/i)).toBeTruthy();
+    expect(screen.queryByText(/due in the last 3 days/i)).toBeNull();
+    expect(screen.getByText('Overdue task 2')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Due date:/ })).toBeTruthy();
   });
 
   it('keeps the current page when adding a suggestion changes the task list', () => {
@@ -281,7 +284,7 @@ describe('MobileSuggestions pagination', () => {
     expect(screen.getByText('Due date: oldest first')).toBeTruthy();
   });
 
-  it('explains attention reasons and links to Insights', () => {
+  it('shows compact attention indicators, a legend, and an Insights link', () => {
     render(
       <MobileSuggestions
         suggestions={replanningGroups()}
@@ -297,9 +300,13 @@ describe('MobileSuggestions pagination', () => {
     expect(heading.className).toContain('bg-orange-900/20');
     fireEvent.click(heading);
 
-    expect(screen.getByText(/Tasks with recent planning friction/)).toBeTruthy();
-    expect(screen.getByText(/Tasks due or scheduled after this day are excluded/)).toBeTruthy();
-    expect(screen.getByText('2 recent planning friction signals · Rescheduled 3 times')).toBeTruthy();
+    expect(screen.getByText('Signals')).toBeTruthy();
+    expect(screen.getByText('Moved')).toBeTruthy();
+    expect(screen.getByText('My Day')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '2 recent planning friction signals' })).toHaveTextContent('2');
+    expect(screen.getByRole('img', { name: 'Rescheduled 3 times' })).toHaveTextContent('3');
+    expect(screen.getByRole('img', { name: 'On My Day at least 3 times' })).toHaveTextContent('3+');
+    expect(screen.queryByText(/Tasks with recent planning friction/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Repeatedly Rescheduled|Carried Forward|May Need Replanning/ })).toBeNull();
     expect(screen.getByRole('link', { name: 'View planning friction insights' })).toHaveAttribute('href', '/insights#planning-friction');
   });

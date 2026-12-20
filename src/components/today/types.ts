@@ -1,4 +1,5 @@
 import type { ScoreBreakdown } from '@/lib/smart-score';
+import type { PlanningAttentionIndicators } from '@/lib/tasks/planning-attention';
 import type { LocalDisposition, TaskEditPolicy, TaskItem, TaskSourceModel } from '@/types';
 
 export type EnergyLevel = 'high' | 'medium' | 'low';
@@ -95,6 +96,7 @@ export interface SuggestionTask {
   pushCount?: number;
   planningSignalCount?: number;
   attentionReasons?: string[];
+  attentionIndicators?: PlanningAttentionIndicators;
   connectorType: string;
   connectorInstanceId: string;
   sourceId?: string | null;
@@ -123,7 +125,7 @@ export interface SuggestionGroups {
 
 export const REPLANNING_SUGGESTION = {
   title: 'Needs Attention',
-  description: 'Tasks with recent planning friction, repeated rescheduling, or at least 3 My Day appearances. Tasks due or scheduled after this day are excluded.',
+  description: 'Planning signals and repeat activity.',
   insightsHref: '/insights#planning-friction',
 } as const;
 

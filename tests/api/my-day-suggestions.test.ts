@@ -376,7 +376,11 @@ describe('GET /api/my-day suggestions', () => {
 
     const response = await getMyDay(new Request('http://localhost/api/my-day?date=2026-08-05'));
     const body = await response.json() as {
-      suggestions: { needsAttention: Array<{ id: string; attentionReasons: string[] }> };
+      suggestions: { needsAttention: Array<{
+        id: string;
+        attentionReasons: string[];
+        attentionIndicators: { planningSignals?: number; rescheduled?: number; myDayAppearancesAtLeast?: number };
+      }> };
     };
     const matches = body.suggestions.needsAttention.filter(({ id }) => id === 'attention-overlap');
     expect(matches).toHaveLength(1);
@@ -385,6 +389,11 @@ describe('GET /api/my-day suggestions', () => {
       'Rescheduled 3 times',
       'On My Day at least 3 times',
     ]);
+    expect(matches[0].attentionIndicators).toEqual({
+      planningSignals: 1,
+      rescheduled: 3,
+      myDayAppearancesAtLeast: 3,
+    });
     expect(body.suggestions.needsAttention.map(({ id }) => id))
       .not.toContain('attention-future');
     expect(body.suggestions.needsAttention.map(({ id }) => id))

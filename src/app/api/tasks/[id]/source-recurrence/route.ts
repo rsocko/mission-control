@@ -22,7 +22,7 @@ import logger from '@/lib/logger';
 type Operation = {
   token: string;
   requested: string | null;
-  expectedModifiedAt: string;
+  expectedModifiedAt: string | null;
   sourceId: string;
   createdAt: string;
   dueDate: string | null;
@@ -41,7 +41,7 @@ function readOperation(metadata: Record<string, unknown>): Operation | null {
   const expectedEtag = Reflect.get(value, 'expectedEtag');
   if (typeof token !== 'string'
     || (typeof requested !== 'string' && requested !== null)
-    || typeof expectedModifiedAt !== 'string'
+    || (typeof expectedModifiedAt !== 'string' && expectedModifiedAt !== null)
     || typeof sourceId !== 'string'
     || typeof createdAt !== 'string'
     || (typeof dueDate !== 'string' && dueDate !== null)) return null;
@@ -121,7 +121,7 @@ export async function POST(
     if (!context) return ApiErrors.notFound('Task');
     const task = context.task;
     if (task.connectorType !== 'microsoft-todo' || task.isChecklistItem
-      || task.sourceId.startsWith('local:')) {
+      || task.sourceId.startsWith('local:') || task.metadata.isHiddenList === true) {
       return ApiErrors.forbidden('This task does not support Microsoft To Do source recurrence editing');
     }
     const parsed = readRecurrenceMetadata(task.metadata);
@@ -175,10 +175,9 @@ export async function POST(
     if (task.updatedAt !== expectedUpdatedAt) {
       return NextResponse.json({ error: 'Task changed; refresh it before editing', code: 'TASK_REVISION_CONFLICT' }, { status: 409 });
     }
-    const expectedModifiedAt = task.metadata.graphLastModifiedDateTime;
-    if (typeof expectedModifiedAt !== 'string') {
-      return ApiErrors.badRequest('Refresh this task from Microsoft To Do before editing');
-    }
+    const expectedModifiedAt = typeof task.metadata.graphLastModifiedDateTime === 'string'
+      ? task.metadata.graphLastModifiedDateTime
+      : null;
     let desired: NonNullable<GraphTodoTask['recurrence']> | null;
     try {
       desired = buildSourceRecurrencePattern(parsed.rule, requested);

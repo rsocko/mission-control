@@ -1444,7 +1444,7 @@ export async function GET(
             && parsedRecurrence.status === 'canonical'
             && parsedRecurrence.rule?.source.owner === 'connector'
             && parsedRecurrence.rule.source.support.status === 'supported'
-            && typeof task.metadata.graphLastModifiedDateTime === 'string'
+            && task.metadata.isHiddenList !== true
             && task.syncStatus === 'synced'
             && task.status !== 'done'
             && task.status !== 'cancelled',

@@ -95,7 +95,7 @@ Cancelled tasks already associated with the day appear in a separate collapsed s
 ### Planning Friction
 - **Needs Attention** combines recent planning friction, tasks added to My Day
   at least three times, and open tasks whose due date has moved later at least
-  twice. Each task appears once with its matching reasons.
+  twice. Each task appears once with compact indicators for its matching reasons.
 - A compact reschedule count appears on affected task rows
 - Initial due-date assignment, removing a date, and moving a date earlier do not count
 - This stays in the planning surface rather than creating interruptive notifications

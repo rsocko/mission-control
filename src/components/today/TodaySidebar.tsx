@@ -12,10 +12,10 @@ import { cn } from '@/lib/utils';
 import { resolveSuggestionGroupColors } from './suggestion-group-colors';
 
 const GROUPS = [
-  { key: 'needsAttention', title: REPLANNING_SUGGESTION.title, icon: <RotateCcw size={12} />, color: 'orange', description: REPLANNING_SUGGESTION.description, learnMoreHref: REPLANNING_SUGGESTION.insightsHref },
+  { key: 'needsAttention', title: REPLANNING_SUGGESTION.title, icon: <RotateCcw size={12} />, color: 'orange', description: REPLANNING_SUGGESTION.description, learnMoreHref: REPLANNING_SUGGESTION.insightsHref, attentionLegend: true },
   { key: 'planningNext', title: 'Planned for Next', icon: <TimerReset size={12} />, color: 'emerald' },
   { key: 'yesterday', title: "Yesterday's Incomplete", icon: <History size={12} />, color: 'amber' },
-  { key: 'recentlyDue', title: RECENTLY_DUE_SUGGESTION.title, icon: <CalendarClock size={12} />, color: 'amber', description: RECENTLY_DUE_SUGGESTION.description, sortable: true },
+  { key: 'recentlyDue', title: RECENTLY_DUE_SUGGESTION.title, icon: <CalendarClock size={12} />, color: 'amber', sortable: true },
   { key: 'overdue', title: 'Overdue', icon: <AlertCircle size={12} />, color: 'red', sortable: true, defaultSortDirection: 'desc' },
   { key: 'dueToday', title: 'Due Today', icon: <CalendarClock size={12} />, color: 'blue' },
   { key: 'dueThisWeek', title: NEXT_7_DAYS_LABEL, icon: <Calendar size={12} />, color: 'cyan', sortable: true },
@@ -28,6 +28,7 @@ const GROUPS = [
   color: string;
   description?: string;
   learnMoreHref?: string;
+  attentionLegend?: boolean;
   sortable?: boolean;
   defaultSortDirection?: 'asc' | 'desc';
 }>;

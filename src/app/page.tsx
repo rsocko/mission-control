@@ -589,7 +589,7 @@ function DashboardWorkspace({ isAllTasksPage = false }: { isAllTasksPage?: boole
                         }}
                       >
                         <span className={`text-xs text-[var(--text-muted)] transition-transform duration-150 ${isCollapsed ? '' : 'rotate-90'}`}>▶</span>
-                        <span className="text-sm font-bold text-[var(--accent-400)] uppercase tracking-wide">{row.label}</span>
+                        <span className="text-sm font-semibold text-[var(--text-primary)]">{row.label}</span>
                         <span className="text-xs text-[var(--text-muted)]">
                           ({row.totalCount && row.totalCount > row.count
                             ? `${row.count} of ${row.totalCount}`

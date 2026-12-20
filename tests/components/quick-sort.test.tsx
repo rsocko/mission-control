@@ -547,11 +547,11 @@ describe('Quick Sort planning horizon queue', () => {
     );
 
     const options = [
-      ['XS', '<1hr'],
-      ['S', 'Half-day'],
-      ['M', 'Full-day'],
-      ['L', 'Multi-day'],
-      ['XL', 'Week+'],
+      ['XS', '<15m'],
+      ['S', '15m–2h'],
+      ['M', '2h–1d'],
+      ['L', '1–3d'],
+      ['XL', '1w+'],
     ];
     options.forEach(([label, time], index) => {
       const button = screen.getByRole('button', { name: `${label} ${time}` });

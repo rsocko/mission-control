@@ -161,7 +161,7 @@ function SuggestedTaskRow({
   const blockerLabel = getTaskBlockerLabel(task.status, task.microStatus);
   const reason = suggestionReason(task);
   const row = (
-    <div className="flex min-h-12 items-center gap-2 px-2">
+    <div className="flex min-h-10 items-center gap-1 px-1">
       <CompletionBurst celebrating={isCompleting}>
         <Tooltip content={canComplete ? 'Mark complete' : completionBlockedReason}>
           <button
@@ -183,7 +183,7 @@ function SuggestedTaskRow({
       <button
         type="button"
         onClick={() => onSelect(task.id)}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-2 text-left transition-colors hover:bg-purple-400/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+        className="flex min-w-0 flex-1 items-center gap-1 rounded-md py-1 text-left transition-colors hover:bg-purple-400/10 hover:text-purple-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
       >
         <ConnectorIcon type={task.connectorType} size={12} />
         <span className="min-w-0 flex-1 truncate text-xs font-medium text-[var(--text-primary)]">
@@ -191,14 +191,14 @@ function SuggestedTaskRow({
           {blockerLabel && <span className="sr-only">, {blockerLabel}</span>}
         </span>
       </button>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex shrink-0 items-center gap-0.5">
         <Popover.Root open={reasonOpen} onOpenChange={setReasonOpen}>
           <Tooltip content={reason} placement="left" disabled={reasonOpen}>
             <Popover.Trigger asChild>
               <button
                 type="button"
                 aria-label={`Why "${task.title}" is suggested`}
-                className="flex h-8 w-8 items-center justify-center rounded-md text-purple-200/70 transition-colors hover:bg-purple-400/10 hover:text-purple-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+                className="flex h-8 w-7 items-center justify-center rounded-md text-purple-200/70 transition-colors hover:bg-purple-400/10 hover:text-purple-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
               >
                 <CircleHelp size={14} aria-hidden="true" />
               </button>
@@ -221,7 +221,7 @@ function SuggestedTaskRow({
             <button
               type="button"
               onClick={() => onNotToday(task.id)}
-              className="flex h-8 w-8 items-center justify-center rounded-md text-purple-200/70 transition-colors hover:bg-purple-400/10 hover:text-purple-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+              className="flex h-8 w-7 items-center justify-center rounded-md text-purple-200/70 transition-colors hover:bg-purple-400/10 hover:text-purple-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
               aria-label={`Hide "${task.title}" from today's suggestions`}
             >
               <CalendarX2 size={13} aria-hidden="true" />
@@ -232,7 +232,7 @@ function SuggestedTaskRow({
           <button
             type="button"
             onClick={() => onAdd(task.id)}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-purple-700/40 text-purple-300 transition-colors hover:border-purple-500/60 hover:bg-purple-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+            className="flex h-8 w-7 items-center justify-center rounded-md border border-purple-700/40 text-purple-300 transition-colors hover:border-purple-500/60 hover:bg-purple-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
             aria-label={`Add "${task.title}" to My Day`}
           >
             <Plus size={13} aria-hidden="true" />

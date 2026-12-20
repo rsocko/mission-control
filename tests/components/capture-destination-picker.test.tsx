@@ -1,5 +1,5 @@
 import React, { Activity, createContext, useContext } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import CapturePageInner from '@/app/capture/CapturePageInner';
@@ -13,6 +13,9 @@ let configuredDestination: {
   sourceListName?: string;
 };
 let destinationLoadFails: boolean;
+let sourceLists: Array<{ sourceId: string; name: string; groupId?: string | null; sortOrder?: number }>;
+let listGroups: Array<{ id: string; name: string; sortOrder: number }>;
+let listSelectionMode: 'optional' | 'required';
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
@@ -99,9 +102,18 @@ beforeEach(() => {
   enqueue.mockReset();
   vi.stubGlobal('fetch', mockFetch);
   vi.stubGlobal('navigator', { ...navigator, onLine: true });
-  window.localStorage.clear();
+  const storage = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
+    clear: () => storage.clear(),
+  });
   configuredDestination = { connectorType: 'local' };
   destinationLoadFails = false;
+  sourceLists = [{ sourceId: 'work-list', name: 'Work' }];
+  listGroups = [];
+  listSelectionMode = 'optional';
 
   mockFetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -115,13 +127,14 @@ beforeEach(() => {
           id: 'todo-1',
           type: 'microsoft-todo',
           name: 'Microsoft To Do',
-          listSelectionMode: 'optional',
+          listSelectionMode,
         }],
       }));
     }
     if (url === '/api/connectors/todo-1/lists') {
       return new Response(JSON.stringify({
-        sourceLists: [{ sourceId: 'work-list', name: 'Work' }],
+        sourceLists,
+        groups: listGroups,
       }));
     }
     if (url === '/api/triage/capture/image') {
@@ -132,6 +145,45 @@ beforeEach(() => {
 });
 
 describe('mobile capture destination picker', () => {
+  it('shows recent lists, ordered groups, and searchable lists in the actual capture flow', async () => {
+    sourceLists = [
+      { sourceId: 'zebra', name: 'Zebra', groupId: 'work', sortOrder: 0 },
+      { sourceId: 'other', name: 'Inbox', groupId: null },
+      { sourceId: 'alpha', name: 'Alpha', groupId: 'work', sortOrder: 0 },
+      { sourceId: 'home', name: 'Home', groupId: 'personal' },
+    ];
+    listGroups = [
+      { id: 'personal', name: 'Personal', sortOrder: 2 },
+      { id: 'work', name: 'Work projects', sortOrder: 1 },
+    ];
+    window.localStorage.setItem('mission-control:recent-move-targets', JSON.stringify(['home']));
+    render(<CapturePageInner />);
+    await screen.findByRole('combobox', { name: 'Destination source' });
+    fireEvent.click(screen.getByRole('option', { name: 'Microsoft To Do' }));
+    const trigger = await screen.findByRole('button', { name: /Destination list/ });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    fireEvent.click(trigger);
+    const picker = screen.getByRole('dialog', { name: 'Choose a destination list' });
+    const search = within(picker).getByRole('searchbox', { name: 'Search lists' });
+    expect(search).not.toHaveFocus();
+    expect(within(picker).getAllByRole('region').map((region) => region.getAttribute('aria-label'))).toEqual([
+      'Recent', 'Work projects', 'Personal', 'Other',
+    ]);
+    expect(within(picker).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Home', 'Alpha', 'Zebra', 'Home', 'Inbox', 'Source default',
+    ]);
+    fireEvent.change(search, { target: { value: 'work projects' } });
+    expect(within(picker).getAllByRole('button').map((button) => button.textContent)).toEqual(['Alpha', 'Zebra']);
+    fireEvent.change(search, { target: { value: 'alpha' } });
+    fireEvent.click(within(picker).getByRole('button', { name: 'Alpha' }));
+    expect(trigger).toHaveTextContent('Alpha');
+    expect(JSON.parse(window.localStorage.getItem('mission-control:recent-move-targets') ?? '[]')).toEqual(['alpha', 'home']);
+    fireEvent.click(trigger);
+    expect(within(screen.getByRole('region', { name: 'Recent' })).getAllByRole('button').map((button) => button.textContent)).toEqual(['Alpha', 'Home']);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search lists' }), { target: { value: 'not found' } });
+    expect(screen.getByRole('status')).toHaveTextContent('No matching lists');
+  });
+
   it('keeps an override for repeated captures, then resets it after leaving the page', async () => {
     const { rerender } = render(
       <Activity mode="visible">
@@ -141,7 +193,10 @@ describe('mobile capture destination picker', () => {
 
     const sourcePicker = await screen.findByRole('combobox', { name: 'Destination source' });
     fireEvent.click(screen.getByRole('option', { name: 'Microsoft To Do' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Work' }));
+    const listPicker = await screen.findByRole('button', { name: /Destination list/ });
+    await waitFor(() => expect(listPicker).toBeEnabled());
+    fireEvent.click(listPicker);
+    fireEvent.click(await screen.findByRole('button', { name: 'Work' }));
 
     await waitFor(() => {
       const putRequests = mockFetch.mock.calls.filter(([, init]) => init?.method === 'PUT');
@@ -171,7 +226,7 @@ describe('mobile capture destination picker', () => {
     });
 
     expect(sourcePicker).toHaveTextContent('todo-1');
-    expect(screen.getByRole('combobox', { name: 'Destination list' })).toHaveTextContent('work-list');
+    expect(screen.getByRole('button', { name: /Destination list/ })).toHaveTextContent('Work');
 
     rerender(
       <Activity mode="hidden">
@@ -187,6 +242,34 @@ describe('mobile capture destination picker', () => {
     await waitFor(() => {
       expect(screen.getByRole('combobox', { name: 'Destination source' })).toHaveTextContent('local');
     });
+  });
+
+  it('keeps required-list validation and supports returning to the optional source default', async () => {
+    listSelectionMode = 'required';
+    const { unmount } = render(<CapturePageInner />);
+    await screen.findByRole('combobox', { name: 'Destination source' });
+    fireEvent.click(screen.getByRole('option', { name: 'Microsoft To Do' }));
+    const trigger = await screen.findByRole('button', { name: /Destination list/ });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    fireEvent.change(screen.getByLabelText('Task or note'), { target: { value: 'Required-list capture' } });
+    expect(screen.getByRole('button', { name: 'Save to Microsoft To Do' })).toBeDisabled();
+    fireEvent.click(trigger);
+    expect(screen.queryByRole('button', { name: 'Source default' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Work' }));
+    expect(screen.getByRole('button', { name: 'Save to Work' })).toBeEnabled();
+    unmount();
+
+    listSelectionMode = 'optional';
+    render(<CapturePageInner />);
+    await screen.findByRole('combobox', { name: 'Destination source' });
+    fireEvent.click(screen.getByRole('option', { name: 'Microsoft To Do' }));
+    const optionalTrigger = await screen.findByRole('button', { name: /Destination list/ });
+    await waitFor(() => expect(optionalTrigger).toBeEnabled());
+    fireEvent.click(optionalTrigger);
+    fireEvent.click(within(screen.getByRole('region', { name: 'Lists' })).getByRole('button', { name: 'Work' }));
+    fireEvent.click(optionalTrigger);
+    fireEvent.click(screen.getByRole('button', { name: 'Source default' }));
+    expect(optionalTrigger).toHaveTextContent('Source default');
   });
 
   it('waits for a changed configured destination before submitting a preserved draft', async () => {

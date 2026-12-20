@@ -72,6 +72,7 @@ Cancelled tasks already associated with the day appear in a separate collapsed s
   horizon, and due date refine the ordering.
 - Five suggestions are shown initially; **Show more** reveals additional
   candidates. **Not today** hides a suggestion from this shortlist for the day.
+- Hover, focus, or select a suggestion's help icon to see its ranking signals.
 - Suggestions never add a task to My Day without an explicit action.
 
 ### Energy Level

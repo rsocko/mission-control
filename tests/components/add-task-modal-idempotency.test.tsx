@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -13,6 +13,80 @@ afterEach(() => {
 });
 
 describe('AddTaskModal submission guard', () => {
+  it('lets mobile capture browse recent grouped lists before searching', async () => {
+    let storedRecents = JSON.stringify(['later']);
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn((key: string) => key === 'mission-control:recent-move-targets' ? storedRecents : null),
+      setItem: vi.fn((_key: string, value: string) => { storedRecents = value; }),
+    });
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/connectors/work/lists') {
+        return new Response(JSON.stringify({
+          sourceLists: [
+            { sourceId: 'later', name: 'Later', groupId: 'work', sortOrder: 2 },
+            { sourceId: 'today', name: 'Today', groupId: 'work', sortOrder: 1 },
+            { sourceId: 'home', name: 'Home', groupId: null },
+          ],
+          groups: [{ id: 'work', name: 'Work lists', sortOrder: 1 }],
+        }));
+      }
+      return new Response(JSON.stringify({ tags: [], projects: [], templates: [] }));
+    }));
+    const destination: ComponentProps<typeof AddTaskModal>['initialDestination'] = {
+      id: 'work',
+      label: 'Work',
+      connectorType: 'microsoft-todo',
+      account: 'work',
+      color: '#3b82f6',
+    };
+    const onClose = vi.fn();
+    render(
+      <TooltipProvider>
+        <AddTaskModal
+          initialInput=""
+          initialParsed={null}
+          initialDestination={destination}
+          destinations={[destination]}
+          enableQuickAddSemantics
+          onClose={onClose}
+          onSubmit={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+
+    const trigger = await screen.findByRole('button', { name: /Choose a list/ });
+    fireEvent.click(trigger);
+    const search = screen.getByRole('searchbox', { name: 'Search lists' });
+    expect(search).not.toHaveFocus();
+    const picker = document.getElementById('add-task-list-options')!;
+    expect(within(picker).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Later', 'Today', 'Later', 'Home', 'Default list',
+    ]);
+
+    fireEvent.change(search, { target: { value: 'work lists' } });
+    expect(within(picker).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Today', 'Later',
+    ]);
+    fireEvent.click(within(picker).getByRole('button', { name: 'Today' }));
+    expect(trigger).toHaveTextContent('Today');
+    expect(trigger).toHaveFocus();
+    expect(JSON.parse(storedRecents)).toEqual([
+      'today', 'later',
+    ]);
+
+    fireEvent.click(trigger);
+    const reopenedSearch = screen.getByRole('searchbox', { name: 'Search lists' });
+    fireEvent.change(reopenedSearch, { target: { value: 'no matching list' } });
+    expect(screen.getByText('No lists found')).toBeInTheDocument();
+    fireEvent.keyDown(reopenedSearch, { key: 'Escape' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    fireEvent.pointerDown(screen.getByText('Steps'));
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('uses explicit picker values, including clears, ahead of parsed tokens', () => {
     expect(preferExplicitPickerValue('high', 'low', true)).toBe('low');
     expect(preferExplicitPickerValue('project-inline', undefined, true)).toBeUndefined();

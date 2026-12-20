@@ -200,6 +200,7 @@ export function AddTaskModal({
   const titleRef = useRef<HTMLInputElement>(null);
   const descRef = useRef<HTMLTextAreaElement>(null);
   const listDropdownRef = useRef<HTMLDivElement>(null);
+  const listTriggerRef = useRef<HTMLButtonElement>(null);
   const submitInFlightRef = useRef(false);
   const explicitPickerFieldsRef = useRef({
     dueDate: false,
@@ -232,10 +233,23 @@ export function AddTaskModal({
 
   function selectList(sourceId: string) {
     setSelectedListId(sourceId);
-    setRecentListIds(recordRecentSourceListId(sourceId));
+    if (sourceId) setRecentListIds(recordRecentSourceListId(sourceId));
     setIsListDropdownOpen(false);
     setListSearchQuery('');
+    listTriggerRef.current?.focus();
   }
+
+  useEffect(() => {
+    if (!isListDropdownOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!listDropdownRef.current?.contains(event.target as Node)) {
+        setIsListDropdownOpen(false);
+        setListSearchQuery('');
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [isListDropdownOpen]);
 
   // Load lists for the selected connector
   useEffect(() => {
@@ -550,6 +564,10 @@ export function AddTaskModal({
   }
 
   const isGitHub = activeDestination.connectorType === 'github-issues';
+  const selectedListLabel = availableLists.find(l => l.sourceId === selectedListId)?.name
+    || (activeDestination.listSelectionMode === 'required'
+      ? (isGitHub ? 'Pick a repository…' : 'Pick a list…')
+      : 'Default list');
   return (
     <motion.div
       className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-start justify-center pt-[10vh] z-50"
@@ -739,6 +757,8 @@ export function AddTaskModal({
                     setDestination(dest);
                     setDestinationManuallySelected(true);
                     setSelectedListId('');
+                    setIsListDropdownOpen(false);
+                    setListSearchQuery('');
                     if (dest.connectorType !== 'local') setRecurrenceMode('schedule');
                   }}
                   className={`flex min-h-11 items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium transition-colors ${
@@ -758,38 +778,62 @@ export function AddTaskModal({
               ))}
             </div>
 
-            {/* List picker — typeahead combobox with grouped lists */}
+            {/* List picker */}
             {(availableLists.length > 0 || activeDestination.listSelectionMode === 'required') && (
-              <div className="mt-3 relative" ref={listDropdownRef}>
+              <div
+                className="mt-3 relative"
+                ref={listDropdownRef}
+                onBlur={(e) => {
+                  if (e.relatedTarget && !listDropdownRef.current?.contains(e.relatedTarget as Node)) {
+                    setIsListDropdownOpen(false);
+                    setListSearchQuery('');
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && isListDropdownOpen) {
+                    e.stopPropagation();
+                    setIsListDropdownOpen(false);
+                    setListSearchQuery('');
+                    listTriggerRef.current?.focus();
+                  }
+                }}
+              >
                 <label className="block text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-1">
                   {isGitHub ? 'Repository' : 'List'} {listRequired && <span className="text-amber-500 normal-case">*</span>}
                 </label>
                 {availableLists.length > 0 ? (<>
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={isListDropdownOpen ? listSearchQuery : (availableLists.find(l => l.sourceId === selectedListId)?.name || (activeDestination.listSelectionMode === 'required' ? (isGitHub ? 'Pick a repository…' : 'Pick a list…') : 'Default list'))}
-                    onChange={(e) => { setListSearchQuery(e.target.value); if (!isListDropdownOpen) setIsListDropdownOpen(true); }}
-                    onFocus={() => { setIsListDropdownOpen(true); setListSearchQuery(''); }}
-                    onBlur={(e) => { if (!listDropdownRef.current?.contains(e.relatedTarget as Node)) { setIsListDropdownOpen(false); setListSearchQuery(''); } }}
-                    placeholder="Search lists..."
-                    role="combobox"
+                <button
+                    ref={listTriggerRef}
+                    type="button"
+                    onClick={() => {
+                      setIsListDropdownOpen(!isListDropdownOpen);
+                      setListSearchQuery('');
+                    }}
                     aria-expanded={isListDropdownOpen}
                     aria-controls="add-task-list-options"
-                    aria-label={isGitHub ? 'Choose a repository' : 'Choose a list'}
-                    className={`min-h-11 w-full bg-[var(--surface-0)] border rounded-lg px-3 py-2 text-sm text-[var(--text-primary)] outline-none pr-9 sm:text-xs ${listRequired ? 'border-amber-400' : 'border-[var(--border)]'}`}
-                  />
-                  {isListDropdownOpen
-                    ? <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" />
-                    : <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" />}
-                </div>
+                    aria-label={`${isGitHub ? 'Choose a repository' : 'Choose a list'}: ${selectedListLabel}`}
+                    className={`flex min-h-11 w-full items-center justify-between gap-2 bg-[var(--surface-0)] border rounded-lg px-3 py-2 text-left text-sm text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] sm:text-xs ${listRequired ? 'border-amber-400' : 'border-[var(--border)]'}`}
+                  >
+                    <span className="truncate">{selectedListLabel}</span>
+                    <ChevronDown size={14} aria-hidden="true" className="flex-shrink-0 text-[var(--text-muted)]" />
+                </button>
                 {isListDropdownOpen && (
                     <div
                       id="add-task-list-options"
-                      role="listbox"
-                      aria-label={isGitHub ? 'Repositories' : 'Lists'}
-                      className="absolute z-50 mt-1 w-full max-h-64 overflow-y-auto bg-[var(--surface-0)] border border-[var(--border)] rounded-lg shadow-lg py-1"
+                      className="absolute z-50 mt-1 flex w-full max-h-64 flex-col overflow-hidden bg-[var(--surface-0)] border border-[var(--border)] rounded-lg shadow-lg"
                     >
+                      <div className="input-glow flex items-center gap-2 border-b border-[var(--border)] px-3">
+                        <Search size={14} aria-hidden="true" className="flex-shrink-0 text-[var(--text-muted)]" />
+                        <input
+                          type="search"
+                          value={listSearchQuery}
+                          onChange={(e) => setListSearchQuery(e.target.value)}
+                          placeholder={isGitHub ? 'Search repositories...' : 'Search lists...'}
+                          aria-label={isGitHub ? 'Search repositories' : 'Search lists'}
+                          className="min-h-11 w-full bg-transparent text-base text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] sm:text-xs"
+                        />
+                      </div>
+                      <div className="min-h-0 overflow-y-auto py-1">
                       {listSections.map((section) => (
                         <div key={section.id}>
                           <div className="sticky top-0 flex items-center gap-1.5 bg-[var(--surface-0)] px-3 pt-2.5 pb-1 text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
@@ -800,11 +844,10 @@ export function AddTaskModal({
                             <button
                               key={l.sourceId}
                               type="button"
-                              onMouseDown={(e) => e.preventDefault()}
+                              onPointerDown={(e) => e.preventDefault()}
                               onClick={() => selectList(l.sourceId)}
-                              role="option"
-                              aria-selected={selectedListId === l.sourceId}
-                              className={`min-h-11 w-full text-left px-5 py-2.5 text-sm hover:bg-[var(--surface-2)] sm:text-xs ${selectedListId === l.sourceId ? 'text-[var(--accent)] font-medium' : 'text-[var(--text-primary)]'}`}
+                              aria-pressed={selectedListId === l.sourceId}
+                              className={`min-h-11 w-full text-left px-5 py-2.5 text-sm hover:bg-[var(--surface-2)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] sm:text-xs ${selectedListId === l.sourceId ? 'text-[var(--accent)] font-medium' : 'text-[var(--text-primary)]'}`}
                             >
                               {l.name}
                             </button>
@@ -815,11 +858,10 @@ export function AddTaskModal({
                       {activeDestination.listSelectionMode !== 'required' && !listSearchQuery && (
                         <button
                           type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => { setSelectedListId(''); setIsListDropdownOpen(false); setListSearchQuery(''); }}
-                          role="option"
-                          aria-selected={selectedListId === ''}
-                          className={`min-h-11 w-full text-left px-3 py-2.5 text-sm hover:bg-[var(--surface-2)] sm:text-xs ${selectedListId === '' ? 'text-[var(--accent)] font-medium' : 'text-[var(--text-primary)]'}`}
+                          onPointerDown={(e) => e.preventDefault()}
+                          onClick={() => selectList('')}
+                          aria-pressed={selectedListId === ''}
+                          className={`min-h-11 w-full text-left px-3 py-2.5 text-sm hover:bg-[var(--surface-2)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] sm:text-xs ${selectedListId === '' ? 'text-[var(--accent)] font-medium' : 'text-[var(--text-primary)]'}`}
                         >
                           Default list
                         </button>
@@ -827,6 +869,7 @@ export function AddTaskModal({
                       {listSections.length === 0 && (
                         <div className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">No lists found</div>
                       )}
+                      </div>
                     </div>
                 )}
                 </>) : (

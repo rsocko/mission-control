@@ -33,6 +33,7 @@ export interface DailyPlanningContractHarness {
   persistence: DailyPlanningPersistence;
   reset(): Promise<void>;
   seedTasks(tasks: readonly DailyPlanningTaskSeed[]): Promise<void>;
+  seedFrictionEvents(taskId: string, count: number): Promise<void>;
   countPlanningSignals(taskId: string, eventType: string): Promise<number>;
   countMyDayExclusions(taskId: string, date: string): Promise<number>;
 }
@@ -403,6 +404,78 @@ export function describeDailyPlanningPersistenceContract(
         addedAt: '2026-09-05T15:00:00.000Z',
         status: 'done',
       });
+    });
+
+    it('excludes future-dated friction tasks before applying the suggestion limit', async () => {
+      await harness.seedTasks([
+        { id: 'friction-future', dueDate: '2026-09-06', pushCount: 9 },
+        { id: 'friction-future-scheduled', dueDate: '2026-09-04', pushCount: 8 },
+        { id: 'friction-today', dueDate: '2026-09-05T10:00:00.000Z' },
+        { id: 'friction-overdue', dueDate: '2026-09-04' },
+        { id: 'friction-undated', pushCount: 2 },
+        { id: 'friction-planned' },
+      ]);
+      for (const id of ['friction-today', 'friction-overdue', 'friction-undated']) {
+        await harness.seedFrictionEvents(id, 1);
+      }
+      await harness.seedFrictionEvents('friction-future', 3);
+      await harness.seedFrictionEvents('friction-future-scheduled', 3);
+      await harness.seedFrictionEvents('friction-planned', 2);
+      await persistence.schedule.upsert({
+        taskId: 'friction-future-scheduled',
+        scheduledDate: '2026-09-06',
+        scheduledTime: '10:00',
+        estimatedDuration: 30,
+        isTimeBlocked: true,
+        recurrence: null,
+      });
+      for (const taskId of ['friction-future', 'friction-future-scheduled', 'friction-undated']) {
+        for (const date of ['2026-09-01', '2026-09-02', '2026-09-03']) {
+          await persistence.myDay.add({
+            id: `md-${taskId}-${date}`,
+            taskId,
+            date,
+            addedAt: PLANNING_NOW,
+            signal: SIGNAL,
+          });
+        }
+      }
+      await persistence.myDay.add({
+        id: 'md-friction-planned',
+        taskId: 'friction-planned',
+        date: PLANNING_DATE,
+        addedAt: PLANNING_NOW,
+        signal: SIGNAL,
+      });
+
+      const view = await persistence.myDay.dayView(dayViewQuery());
+      expect(view.suggestions.planningSignals.map((task) => task.id).sort()).toEqual([
+        'friction-overdue', 'friction-today', 'friction-undated',
+      ]);
+      expect(view.suggestions.carriedForward.map((task) => task.id)).toEqual(['friction-undated']);
+      expect(view.suggestions.repeatedlyRescheduled.map((task) => task.id)).toEqual(['friction-undated']);
+
+      const limited = await persistence.myDay.dayView({
+        ...dayViewQuery(),
+        suggestionLimit: 1,
+      });
+      expect(limited.suggestions.planningSignals).toHaveLength(1);
+      expect(limited.suggestions.planningSignals[0].id).toBe('friction-overdue');
+      expect(limited.suggestions.repeatedlyRescheduled.map((task) => task.id))
+        .toEqual(['friction-undated']);
+
+      const nextDay = await persistence.myDay.dayView({
+        ...dayViewQuery(),
+        date: '2026-09-06',
+      });
+      expect(nextDay.suggestions.planningSignals.map((task) => task.id))
+        .toContain('friction-future');
+      expect(nextDay.suggestions.planningSignals.map((task) => task.id))
+        .toContain('friction-future-scheduled');
+      expect(nextDay.suggestions.carriedForward.map((task) => task.id))
+        .toContain('friction-future');
+      expect(nextDay.suggestions.repeatedlyRescheduled.map((task) => task.id))
+        .toContain('friction-future-scheduled');
     });
 
     it('projects bounded My Day suggestion groups without already-planned tasks', async () => {

@@ -34,6 +34,7 @@ export interface SeedTask {
   priority?: string;
   planningHorizon?: string | null;
   dueDate?: string | null;
+  pushCount?: number;
   createdAt?: string;
   updatedAt?: string;
   completedAt?: string | null;
@@ -1674,7 +1675,12 @@ export function describeTaskCoreContract(
       });
 
       it('creates one recurrence successor and copies local relationships', async () => {
-        await harness.insertTasks([{ id: 'task-recurring', updatedAt: NOW }]);
+        await harness.insertTasks([{
+          id: 'task-recurring',
+          updatedAt: NOW,
+          pushCount: 3,
+          snoozedUntil: '2026-09-01T12:00:00.000Z',
+        }]);
         await harness.insertTags([{ id: 'tag-recurring', name: 'Recurring', slug: 'recurring' }]);
         await harness.insertTaskTags([{ taskId: 'task-recurring', tagId: 'tag-recurring' }]);
         await harness.insertProjects([{ id: 'project-recurring', name: 'Recurring Project' }]);
@@ -1735,6 +1741,14 @@ export function describeTaskCoreContract(
         expect(first).toMatchObject({
           kind: 'committed',
           recurrenceNextTaskId: 'task-successor',
+        });
+        expect(await harness.persistence.ancillary.getTask('task-successor')).toMatchObject({
+          pushCount: 0,
+          snoozedUntil: null,
+        });
+        expect(await harness.persistence.ancillary.getTask('task-recurring')).toMatchObject({
+          pushCount: 3,
+          snoozedUntil: '2026-09-01T12:00:00.000Z',
         });
         expect(await harness.listTaskTagIds('task-successor')).toEqual(['tag-recurring']);
         expect(await harness.listTaskProjectIds('task-successor')).toEqual(['project-recurring']);

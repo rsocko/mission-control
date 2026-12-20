@@ -133,7 +133,9 @@ Substrate-only lists remain read-only.
 
 The source remains responsible for creating occurrences. Supported edits preserve
 the source range, and removal requires confirmation. Lossy, unsupported, or
-unrecognized rules are not edited. A durable reservation excludes normal task
+unrecognized rules are not edited. Older imported tasks without a stored Graph
+revision are checked against the live source rule and occurrence identity before
+dispatch. A durable reservation excludes normal task
 mutations and generic push retries. A write is dispatched once with `If-Match`;
 an ambiguous outcome stays reserved instead of being retried. Checking its
 outcome can release a reservation known not to have dispatched or adopt a

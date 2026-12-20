@@ -16,6 +16,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/tasks/core/runtime', () => ({ getTaskCorePersistence: mocks.getPersistence }));
 vi.mock('@/lib/connectors/runtime', () => ({ getOrInitializeConnector: mocks.getConnector }));
+vi.mock('@/lib/connectors/capabilities', () => ({
+  getConnectorCapabilities: vi.fn(async () => ({ write: true })),
+  isConnectorEnabled: vi.fn(async () => true),
+}));
 vi.mock('@/lib/connectors/microsoft-todo', () => ({
   MicrosoftTodoConnector: class {
     writeSourceRecurrence = mocks.write;
@@ -24,6 +28,7 @@ vi.mock('@/lib/connectors/microsoft-todo', () => ({
 }));
 
 import { MicrosoftTodoConnector } from '@/lib/connectors/microsoft-todo';
+import { GET } from '@/app/api/tasks/[id]/route';
 import { POST } from '@/app/api/tasks/[id]/source-recurrence/route';
 
 const original: GraphTodoTask = {
@@ -52,10 +57,8 @@ function request(input: object) {
 describe('Microsoft To Do source recurrence endpoint', () => {
   let context: TaskWriteContext;
   const params = { params: Promise.resolve({ id: 'task' }) };
-  const originalFlag = process.env.MC_ENABLE_MICROSOFT_TODO_SOURCE_RECURRENCE_WRITES;
-
   beforeEach(() => {
-    process.env.MC_ENABLE_MICROSOFT_TODO_SOURCE_RECURRENCE_WRITES = 'true';
+    vi.stubEnv('MC_ENABLE_MICROSOFT_TODO_SOURCE_RECURRENCE_WRITES', undefined);
     const mapped = mapGraphTask(original, 'list', 'Tasks', 'microsoft-todo', 'connector');
     context = {
       task: {
@@ -94,6 +97,9 @@ describe('Microsoft To Do source recurrence endpoint', () => {
     };
     mocks.getConnector.mockResolvedValue(new MicrosoftTodoConnector());
     mocks.getPersistence.mockResolvedValue({
+      details: {
+        getTaskDetail: async () => ({ task: context.task, schedule: null }),
+      },
       mutations: {
         getTaskWriteContext: async () => context,
         mutateTask: async (input: TaskMutationRequest) => {
@@ -112,15 +118,19 @@ describe('Microsoft To Do source recurrence endpoint', () => {
   });
 
   afterEach(() => {
-    if (originalFlag === undefined) delete process.env.MC_ENABLE_MICROSOFT_TODO_SOURCE_RECURRENCE_WRITES;
-    else process.env.MC_ENABLE_MICROSOFT_TODO_SOURCE_RECURRENCE_WRITES = originalFlag;
+    vi.unstubAllEnvs();
     vi.clearAllMocks();
   });
 
-  it('is disabled by default', async () => {
-    delete process.env.MC_ENABLE_MICROSOFT_TODO_SOURCE_RECURRENCE_WRITES;
-    expect((await POST(request({ action: 'write' }), params)).status).toBe(403);
-    expect(mocks.write).not.toHaveBeenCalled();
+  it('offers editing for supported active tasks without an opt-in flag', async () => {
+    const getTask = () => GET(new Request('http://localhost/api/tasks/task'), params);
+    const response = await getTask();
+    expect(response.status).toBe(200);
+    expect((await response.json()).task.sourceRecurrenceWrite.available).toBe(true);
+
+    context.task.status = 'done';
+    const completed = await getTask();
+    expect((await completed.json()).task.sourceRecurrenceWrite.available).toBe(false);
   });
 
   it('reserves, writes once, then stores the verified provider rule', async () => {

@@ -790,19 +790,39 @@ export function createPostgresDailyPlanningPersistence(
 
         const [carriedRows, signalRows] = await Promise.all([
           query<{ taskId: string }>(pool, `
-            SELECT task_id AS "taskId" FROM my_day_items
-            GROUP BY task_id HAVING COUNT(*) >= $1
-            ORDER BY task_id
-          `, [input.carriedForwardMinimum]),
+            SELECT m.task_id AS "taskId" FROM my_day_items m
+            INNER JOIN tasks t ON t.id = m.task_id
+            WHERE ${openTopVisible}
+              AND (t.due_date IS NULL OR substr(t.due_date, 1, 10) <= $1)
+              AND NOT EXISTS (
+                SELECT 1 FROM task_schedules s
+                WHERE s.task_id = t.id AND substr(s.scheduled_date, 1, 10) > $1
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM my_day_items today WHERE today.task_id = t.id AND today.date = $1
+              )
+            GROUP BY m.task_id HAVING COUNT(*) >= $2
+            ORDER BY m.task_id
+          `, [input.date, input.carriedForwardMinimum]),
           input.frictionEventTypes.length > 0
             ? query<{ taskId: string; count: number }>(pool, `
-                SELECT task_id AS "taskId", COUNT(*)::int AS count
-                FROM task_history_events
-                WHERE event_type = ANY($1::text[]) AND occurred_at >= $2
-                GROUP BY task_id
-                ORDER BY COUNT(*) DESC, task_id
-                LIMIT $3
-              `, [[...input.frictionEventTypes], input.frictionSince, limit])
+                SELECT h.task_id AS "taskId", COUNT(*)::int AS count
+                FROM task_history_events h
+                INNER JOIN tasks t ON t.id = h.task_id
+                WHERE h.event_type = ANY($1::text[]) AND h.occurred_at >= $2
+                  AND ${openTopVisible}
+                  AND (t.due_date IS NULL OR substr(t.due_date, 1, 10) <= $3)
+                  AND NOT EXISTS (
+                    SELECT 1 FROM task_schedules s
+                    WHERE s.task_id = t.id AND substr(s.scheduled_date, 1, 10) > $3
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM my_day_items m WHERE m.task_id = t.id AND m.date = $3
+                  )
+                GROUP BY h.task_id
+                ORDER BY COUNT(*) DESC, h.task_id
+                LIMIT $4
+              `, [[...input.frictionEventTypes], input.frictionSince, input.date, limit])
             : Promise.resolve([]),
         ]);
 
@@ -913,9 +933,17 @@ export function createPostgresDailyPlanningPersistence(
           listSuggestions(`
             SELECT ${SUGGESTION_COLUMNS} FROM tasks t
             WHERE t.push_count >= 2 AND ${openTopVisible}
+              AND (t.due_date IS NULL OR substr(t.due_date, 1, 10) <= $1)
+              AND NOT EXISTS (
+                SELECT 1 FROM task_schedules s
+                WHERE s.task_id = t.id AND substr(s.scheduled_date, 1, 10) > $1
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM my_day_items m WHERE m.task_id = t.id AND m.date = $1
+              )
             ORDER BY t.push_count DESC, t.due_date ASC NULLS FIRST, t.id
-            LIMIT $1
-          `, [limit], excluded),
+            LIMIT $2
+          `, [input.date, limit], excluded),
         ]);
 
         const planningSignals: MyDaySignalledSuggestionRecord[] = signalledTasks

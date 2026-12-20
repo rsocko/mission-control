@@ -4,23 +4,25 @@ import { MyDayTaskGroup } from '@/components/today/MyDayTaskGroup';
 describe('MyDayTaskGroup', () => {
   it('starts expanded and lets the user collapse and expand the group', () => {
     render(
-      <MyDayTaskGroup label="High" count={2}>
+      <MyDayTaskGroup label="Buy for Beach/Cape" count={2}>
         <div>Review connector retries</div>
       </MyDayTaskGroup>,
     );
 
     expect(screen.getByText('(2)')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Collapse High' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Buy for Beach/Cape')).toHaveClass('font-semibold', 'text-[var(--text-primary)]');
+    expect(screen.getByText('Buy for Beach/Cape')).not.toHaveClass('uppercase');
+    expect(screen.getByRole('button', { name: 'Collapse Buy for Beach/Cape' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Review connector retries')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse High' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse Buy for Beach/Cape' }));
 
-    expect(screen.getByRole('button', { name: 'Expand High' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Expand Buy for Beach/Cape' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('Review connector retries')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Expand High' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Buy for Beach/Cape' }));
 
-    expect(screen.getByRole('button', { name: 'Collapse High' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Collapse Buy for Beach/Cape' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Review connector retries')).toBeInTheDocument();
   });
 });

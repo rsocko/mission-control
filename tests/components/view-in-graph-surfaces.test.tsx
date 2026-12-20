@@ -166,6 +166,7 @@ describe('View in Graph collection surfaces', () => {
         loading={false}
         completingIds={new Set()}
         suggestions={{
+          needsAttention: [],
           planningSignals: [],
           planningNext: [],
           yesterday: [],

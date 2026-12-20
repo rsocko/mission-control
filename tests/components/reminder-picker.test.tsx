@@ -80,9 +80,9 @@ describe('ReminderPicker', () => {
 
     const relativeOption = screen.getByRole('button', { name: /1 hour before/i });
     expect(relativeOption).toBeEnabled();
-    expect(screen.getByLabelText('Task due time for relative reminder')).toHaveValue('09:00');
-
     fireEvent.click(relativeOption);
+    expect(screen.getByLabelText('Task due time for relative reminder')).toHaveValue('09:00');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Set reminder' }));
 
     expect(onChange).toHaveBeenCalledWith({
       reminderRelative: '1_hour_before',
@@ -90,19 +90,62 @@ describe('ReminderPicker', () => {
     });
   });
 
-  it('keeps relative reminders disabled when their computed time is in the past', () => {
+  it('lets the user choose a relative reminder and confirm its time', () => {
+    const onChange = vi.fn(() => true);
+    render(
+      <ReminderPicker value={null} dueDate="2099-08-21" timezone="America/New_York" onChange={onChange} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set reminder' }));
+    expect(screen.queryByLabelText('Task due time for relative reminder')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /1 hour before/i }));
+    const preview = screen.getByText(/^Reminder:/).textContent;
+    fireEvent.change(screen.getByLabelText('Task due time for relative reminder'), { target: { value: '11:00' } });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByText(/^Reminder:/).textContent).not.toBe(preview);
+
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Set reminder' }));
+    expect(onChange).toHaveBeenCalledWith({
+      reminderRelative: '1_hour_before',
+      reminderDueTime: '11:00',
+    });
+  });
+
+  it('allows editing a past relative reminder but rejects saving it', () => {
+    const onChange = vi.fn(() => true);
     render(
       <ReminderPicker
         value={null}
         dueDate="2020-08-21"
         dueTime="09:00"
-        onChange={() => true}
+        onChange={onChange}
       />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Set reminder' }));
 
-    expect(screen.getByRole('button', { name: /1 hour before/i })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /1 hour before/i }));
+    expect(screen.getByText(/\(past\)/)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Set reminder' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('in the past');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('explains when the due time does not exist in the configured time zone', () => {
+    render(
+      <ReminderPicker
+        value={null}
+        dueDate="2024-03-10"
+        dueTime="02:30"
+        timezone="America/New_York"
+        onChange={() => true}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set reminder' }));
+    fireEvent.click(screen.getByRole('button', { name: /1 hour before/i }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Set reminder' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('does not exist in the configured timezone');
   });
 
   it('enables repeat-until-done with a five minute default', () => {

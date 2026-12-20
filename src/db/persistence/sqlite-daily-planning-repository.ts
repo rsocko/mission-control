@@ -713,10 +713,9 @@ export function createSqliteDailyPlanningPersistence(
                 )
               GROUP BY h.task_id
               ORDER BY COUNT(*) DESC, h.task_id
-              LIMIT ?
             `).all(
               ...query.frictionEventTypes, query.frictionSince, query.date,
-              query.date, query.date, limit,
+              query.date, query.date,
             ) as Array<{
               taskId: string;
               count: number;
@@ -728,12 +727,11 @@ export function createSqliteDailyPlanningPersistence(
           .filter((taskId) => !excluded.has(taskId));
 
         const byIds = (ids: readonly string[]): MyDaySuggestionRecord[] => (
-          ids.length === 0 ? [] : (sqlite.prepare(`
+          chunk(ids).flatMap((batch) => (sqlite.prepare(`
             SELECT ${SUGGESTION_COLUMNS} FROM tasks t
-            WHERE t.id IN (${placeholders(ids.length)}) AND ${openTopVisible}
+            WHERE t.id IN (${placeholders(batch.length)}) AND ${openTopVisible}
             ORDER BY t.id
-            LIMIT ?
-          `).all(...ids, limit) as RawSuggestionRow[]).map(suggestionFromRow)
+          `).all(...batch) as RawSuggestionRow[]).map(suggestionFromRow))
         );
 
         const planningSignals: MyDaySignalledSuggestionRecord[] = byIds(signalIds)
@@ -835,10 +833,42 @@ export function createSqliteDailyPlanningPersistence(
                   SELECT 1 FROM my_day_items m WHERE m.task_id = t.id AND m.date = ?
                 )
               ORDER BY t.push_count DESC, t.due_date, t.id
-              LIMIT ?
-            `, [query.date, query.date, query.date, limit], excluded),
+            `, [query.date, query.date, query.date], excluded),
           },
         };
+      },
+
+      async listAttentionSnoozes(now, eventTypes) {
+        if (eventTypes.length === 0) throw new Error('Planning friction event types are required');
+        return sqlite.prepare(`
+          SELECT s.task_id AS taskId, s.until_at AS untilAt
+          FROM attention_snoozes s
+          WHERE (s.until_at IS NULL OR s.until_at > ?)
+            AND s.signal_count >= (
+              SELECT COUNT(*) FROM task_history_events h
+              WHERE h.task_id = s.task_id AND h.event_type IN (${placeholders(eventTypes.length)})
+            )
+        `).all(now, ...eventTypes) as Array<{ taskId: string; untilAt: string | null }>;
+      },
+
+      async snoozeAttention(command) {
+        if (command.eventTypes.length === 0) throw new Error('Planning friction event types are required');
+        const result = sqlite.prepare(`
+          INSERT INTO attention_snoozes (task_id, snoozed_at, until_at, signal_count)
+          SELECT t.id, ?, ?, (
+            SELECT COUNT(*) FROM task_history_events h
+            WHERE h.task_id = t.id AND h.event_type IN (${placeholders(command.eventTypes.length)})
+          )
+          FROM tasks t WHERE t.id = ?
+          ON CONFLICT(task_id) DO UPDATE SET
+            snoozed_at = excluded.snoozed_at, until_at = excluded.until_at,
+            signal_count = excluded.signal_count
+        `).run(command.now, command.untilAt, ...command.eventTypes, command.taskId);
+        return result.changes > 0;
+      },
+
+      async restoreAttention(taskId) {
+        sqlite.prepare('DELETE FROM attention_snoozes WHERE task_id = ?').run(taskId);
       },
 
       async listSuggestionExclusions(date) {

@@ -76,6 +76,26 @@ function replanningGroups(): SuggestionGroups {
 }
 
 describe('MobileSuggestions pagination', () => {
+  it('filters and sorts attention suggestions on mobile and shows snoozed items separately', () => {
+    const groups = {
+      ...suggestionGroups([]),
+      needsAttention: [
+        { ...suggestion(1), attentionIndicators: { planningSignals: 1, rescheduled: 4 } },
+        { ...suggestion(2), attentionIndicators: { planningSignals: 3 } },
+        { ...suggestion(3), attentionIndicators: { rescheduled: 8 }, attentionSnooze: { untilAt: null } },
+      ],
+    };
+    render(<MobileSuggestions suggestions={groups} onAddToDay={vi.fn()} onCompleteTask={vi.fn()}
+      onSelectTask={vi.fn()} completingIds={new Set()} initialExpanded />);
+    fireEvent.click(screen.getByRole('button', { name: 'Needs Attention (2)' }));
+    expect(screen.getByText('Overdue task 2')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Filter needs attention by reason'), { target: { value: 'moved' } });
+    expect(screen.getByText('Overdue task 1')).toBeInTheDocument();
+    expect(screen.queryByText('Overdue task 2')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Filter needs attention by reason'), { target: { value: 'snoozed' } });
+    expect(screen.getByRole('button', { name: 'Restore "Overdue task 3" to needs attention' })).toBeInTheDocument();
+  });
+
   it('uses a neutral style for adjacent same-color visible groups', () => {
     const groups = {
       ...suggestionGroups([]),

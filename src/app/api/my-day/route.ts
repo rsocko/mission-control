@@ -195,8 +195,15 @@ export async function GET(request: Request) {
       });
     }
 
+    const snoozes = new Map(
+      (await repository.listAttentionSnoozes(new Date().toISOString(), planningFrictionEventTypes()))
+        .map((snooze) => [snooze.taskId, { untilAt: snooze.untilAt }]),
+    );
     const shapedGroups = {
-      needsAttention: [...attention.values()],
+      needsAttention: [...attention.values()].map((task) => ({
+        ...task,
+        attentionSnooze: snoozes.get(task.id) ?? null,
+      })),
       planningSignals: suggestionGroups.planningSignals
         .map((task) => ({
           ...pickSuggestionFields(task),

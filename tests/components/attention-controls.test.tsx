@@ -1,0 +1,76 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AttentionSnoozeControl, selectAttentionTasks } from '@/components/today/AttentionControls';
+import type { SuggestionTask } from '@/components/today/types';
+import { toast } from '@/lib/toast';
+import { editableTaskPolicy } from '../fixtures/task-edit-policy';
+
+vi.mock('@/lib/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('@/lib/tasks/task-refresh-events', () => ({ requestTaskRefresh: vi.fn() }));
+
+const task: SuggestionTask = {
+  id: 'task-1',
+  title: 'Plan',
+  status: 'todo',
+  priority: 'medium',
+  dueDate: null,
+  connectorType: 'local',
+  connectorInstanceId: 'local',
+  sourceListName: 'Inbox',
+  localDisposition: 'active',
+  taskSourceModel: 'mc-owned',
+  editPolicy: editableTaskPolicy,
+};
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe('attention triage', () => {
+  it('sorts the entire result set and allows overlapping reasons', () => {
+    const tasks = Array.from({ length: 205 }, (_, i): SuggestionTask => ({
+      ...task,
+      id: `${i}`,
+      title: `Task ${i}`,
+      dueDate: i === 204 ? '2026-01-01' : null,
+      attentionIndicators: { planningSignals: i + 1, rescheduled: 205 - i, myDayAppearancesAtLeast: 3 },
+    }));
+    expect(selectAttentionTasks(tasks, 'signals', 'signals')).toHaveLength(205);
+    expect(selectAttentionTasks(tasks, 'moved', 'signals')[0].id).toBe('204');
+    expect(selectAttentionTasks(tasks, 'myDay', 'moved')[0].id).toBe('0');
+    expect(selectAttentionTasks(tasks, 'all', 'due')[0].id).toBe('204');
+    expect(selectAttentionTasks(tasks, 'all', 'due').at(-1)?.dueDate).toBeNull();
+  });
+
+  it('snoozes until a signal and restores a snoozed task', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal('fetch', fetchMock);
+    const view = render(<AttentionSnoozeControl task={task} />);
+    fireEvent.change(screen.getByLabelText('Snooze "Plan"'), { target: { value: 'signal' } });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/my-day/suggestions/attention-snooze',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ taskId: task.id, untilAt: null }) }),
+    ));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Suggestion snoozed'));
+    view.rerender(<AttentionSnoozeControl task={{ ...task, attentionSnooze: { untilAt: null } }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Restore "Plan" to needs attention' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/my-day/suggestions/attention-snooze?taskId=task-1', { method: 'DELETE' },
+    ));
+  });
+
+  it('validates custom dates and surfaces failed snooze requests', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<AttentionSnoozeControl task={task} />);
+    fireEvent.change(screen.getByLabelText('Snooze "Plan"'), { target: { value: 'custom' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save snooze' }));
+    expect(toast.error).toHaveBeenCalledWith('Choose a future date and time.');
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Snooze "Plan" until'), { target: { value: '2099-01-01T12:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save snooze' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not update the suggestion. Please try again.'));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).untilAt).toBe(new Date('2099-01-01T12:00').toISOString());
+  });
+});

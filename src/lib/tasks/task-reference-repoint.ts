@@ -1,6 +1,7 @@
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { sql } from 'drizzle-orm';
 import type * as schema from '@/db/schema';
+import { PLANNING_FRICTION_EVENT_TYPES } from '@/db/persistence/planning-signals';
 
 export type TaskReferenceDisposition =
   | 'repoint'
@@ -14,6 +15,7 @@ export const TASK_REFERENCE_COLUMN_POLICIES = {
   'agent_dispatch_attempts.provider_task_id': 'external-identity',
   'agent_dispatches.provider_task_id': 'external-identity',
   'alerts.related_task_id': 'history',
+  'attention_snoozes.task_id': 'rebuild',
   'focus_items.task_id': 'repoint',
   'github_bulk_transfer_events.task_id': 'history',
   'github_bulk_transfer_items.task_id': 'history',
@@ -69,6 +71,25 @@ export function repointTaskReferences(
   tx.run(sql`UPDATE my_day_items SET task_id = ${successorTaskId} WHERE task_id = ${sourceTaskId}`);
   tx.run(sql`UPDATE my_day_exclusions SET task_id = ${successorTaskId} WHERE task_id = ${sourceTaskId}`);
   tx.run(sql`UPDATE my_day_suggestion_exclusions SET task_id = ${successorTaskId} WHERE task_id = ${sourceTaskId}`);
+  const frictionTypes = sql.join(PLANNING_FRICTION_EVENT_TYPES.map(type => sql`${type}`), sql`, `);
+  const now = new Date().toISOString();
+  tx.run(sql`
+    INSERT INTO attention_snoozes (task_id, snoozed_at, until_at, signal_count)
+    SELECT ${successorTaskId}, s.snoozed_at, s.until_at,
+      (SELECT COUNT(*) FROM task_history_events h
+       WHERE h.task_id = ${successorTaskId} AND h.event_type IN (${frictionTypes}))
+    FROM attention_snoozes s
+    WHERE s.task_id = ${sourceTaskId}
+      AND (s.until_at IS NULL OR s.until_at > ${now})
+      AND s.signal_count >= (SELECT COUNT(*) FROM task_history_events h
+        WHERE h.task_id = ${sourceTaskId} AND h.event_type IN (${frictionTypes}))
+    ON CONFLICT(task_id) DO UPDATE SET
+      snoozed_at = excluded.snoozed_at, until_at = excluded.until_at, signal_count = excluded.signal_count
+    WHERE (attention_snoozes.until_at IS NOT NULL AND attention_snoozes.until_at <= ${now})
+      OR attention_snoozes.signal_count < (SELECT COUNT(*) FROM task_history_events h
+        WHERE h.task_id = ${successorTaskId} AND h.event_type IN (${frictionTypes}))
+  `);
+  tx.run(sql`DELETE FROM attention_snoozes WHERE task_id = ${sourceTaskId}`);
   tx.run(sql`UPDATE focus_items SET task_id = ${successorTaskId} WHERE task_id = ${sourceTaskId}`);
   tx.run(sql`UPDATE weekly_one_thing SET task_id = ${successorTaskId} WHERE task_id = ${sourceTaskId}`);
   tx.run(sql`UPDATE priority_sync_log SET task_id = ${successorTaskId} WHERE task_id = ${sourceTaskId}`);

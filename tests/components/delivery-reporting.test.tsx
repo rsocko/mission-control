@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DeliveryTrendChart } from '@/components/insights/DeliveryTrendChart';
 import { LeadTimeChart } from '@/components/insights/LeadTimeChart';
@@ -76,5 +76,14 @@ describe('delivery reporting charts', () => {
 
     expect(screen.getByRole('link', { name: /Slow task/ })).toHaveAttribute('href', '/?taskId=task%2F1');
     expect(screen.getByRole('img', { name: 'Lead-time distribution chart' })).toBeInTheDocument();
+
+    const onOpenTask = vi.fn();
+    rerender(<LeadTimeChart leadTime={{
+      ...emptyLeadTime,
+      summary: { count: 1, averageDays: 12, medianDays: 12, p85Days: 12, p95Days: 12 },
+      outliers: [{ taskId: 'task/1', title: 'Slow task', leadTimeDays: 12, completedAt: '2026-07-10T00:00:00.000Z' }],
+    }} onOpenTask={onOpenTask} />);
+    fireEvent.click(screen.getByRole('button', { name: /Slow task/ }));
+    expect(onOpenTask).toHaveBeenCalledWith('task/1');
   });
 });

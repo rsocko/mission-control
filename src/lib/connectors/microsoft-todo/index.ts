@@ -34,6 +34,8 @@ import {
 } from './resource-paths';
 import { mapGraphTask, mapSubstrateTask, mapChecklistItem, statusToGraph, priorityToImportance, parseSourceId } from './task-transformer';
 import { removeMicrosoftTodoTitleTag } from './title-tags';
+import { writeMicrosoftSourceRecurrence } from './source-recurrence-write';
+import { MicrosoftTodoMoveNotStartedError } from './source-list-move';
 import type {
   GraphChecklistItem,
   GraphLinkedResource,
@@ -190,6 +192,33 @@ export class MicrosoftTodoConnector implements IConnector {
     this.pendingTaskDeltaLinks.clear();
     this.deferredTaskDeltaLinks.clear();
     this.deletedTaskSourceIds.clear();
+  }
+
+  async writeSourceRecurrence(
+    sourceId: string,
+    input: {
+      expectedRecurrence: unknown;
+      expectedModifiedAt: string;
+      desiredRecurrence: NonNullable<GraphTodoTask['recurrence']> | null;
+      beforeDispatch: (current: GraphTodoTask) => Promise<boolean>;
+    },
+  ): Promise<GraphTodoTask> {
+    const { listId, taskId } = parseParentTaskSourceId(sourceId);
+    return writeMicrosoftSourceRecurrence({
+      client: this.client,
+      listId,
+      taskId,
+      ...input,
+    });
+  }
+
+  async readSourceRecurrence(sourceId: string): Promise<GraphTodoTask> {
+    const { listId, taskId } = parseParentTaskSourceId(sourceId);
+    const response = await this.client.graphFetch(graphTodoTaskPath(listId, taskId));
+    if (!response.ok) {
+      throw new Error(`Could not read the Microsoft To Do task (${response.status})`);
+    }
+    return await response.json() as GraphTodoTask;
   }
 
   async fetchSourceLists(): Promise<SourceList[]> {
@@ -942,25 +971,33 @@ export class MicrosoftTodoConnector implements IConnector {
   }
 
   async moveTaskToList(sourceId: string, targetListSourceId: string): Promise<string> {
-    const { listId, taskId } = parseParentTaskSourceId(sourceId);
-    const sourceTaskPath = graphTodoTaskPath(listId, taskId);
-    const getRes = await this.client.graphFetch(sourceTaskPath);
-    if (!getRes.ok) throw new Error(`Failed to read task: ${getRes.status}`);
-    const taskData = await getRes.json();
-    if (taskData.recurrence) {
-      const ownership = getTaskRecurrenceOwnership(
-        mapGraphTask(taskData, listId, '', this.type, this.id).metadata,
+    let sourceTaskPath: string;
+    let taskData: GraphTodoTask;
+    try {
+      const { listId, taskId } = parseParentTaskSourceId(sourceId);
+      sourceTaskPath = graphTodoTaskPath(listId, taskId);
+      const getRes = await this.client.graphFetch(sourceTaskPath);
+      if (!getRes.ok) throw new Error(`Failed to read task: ${getRes.status}`);
+      taskData = await getRes.json() as GraphTodoTask;
+      if (taskData.recurrence) {
+        const ownership = getTaskRecurrenceOwnership(
+          mapGraphTask(taskData, listId, '', this.type, this.id).metadata,
+        );
+        if (!ownership) {
+          throw new Error('Microsoft To Do recurrence ownership is missing');
+        }
+        for (const operation of ['create-series', 'delete-series'] as const) {
+          assertConnectorRecurrenceWriteAllowed({
+            contract: MICROSOFT_TODO_RECURRENCE_CONTRACT,
+            operation,
+            ownership,
+          });
+        }
+      }
+    } catch (error) {
+      throw new MicrosoftTodoMoveNotStartedError(
+        error instanceof Error ? error.message : 'Failed to prepare the Microsoft To Do move',
       );
-      if (!ownership) {
-        throw new Error('Microsoft To Do recurrence ownership is missing');
-      }
-      for (const operation of ['create-series', 'delete-series'] as const) {
-        assertConnectorRecurrenceWriteAllowed({
-          contract: MICROSOFT_TODO_RECURRENCE_CONTRACT,
-          operation,
-          ownership,
-        });
-      }
     }
 
     const newTaskBody: Record<string, unknown> = {};
@@ -975,14 +1012,19 @@ export class MicrosoftTodoConnector implements IConnector {
     if (taskData.isReminderOn != null) newTaskBody.isReminderOn = taskData.isReminderOn;
     if (taskData.categories) newTaskBody.categories = taskData.categories;
 
-    const createRes = await this.client.graphFetch(graphTodoTasksPath(targetListSourceId), { method: 'POST', body: JSON.stringify(newTaskBody) });
+    const createRes = await this.client.graphFetchOnce(graphTodoTasksPath(targetListSourceId), { method: 'POST', body: JSON.stringify(newTaskBody) });
     if (!createRes.ok) throw new Error(`Failed to create task in target: ${createRes.status}`);
-    const created = await createRes.json();
+    const created: unknown = await createRes.json();
+    const createdId: unknown = created && typeof created === 'object'
+      ? Reflect.get(created, 'id') : undefined;
+    if (typeof createdId !== 'string' || !createdId) {
+      throw new Error('Microsoft To Do did not return the created task identity');
+    }
 
-    const delRes = await this.client.graphFetch(sourceTaskPath, { method: 'DELETE' });
-    if (!delRes.ok) connectorLogger.warn({ status: delRes.status }, 'Failed to delete task from source list after move');
+    const delRes = await this.client.graphFetchOnce(sourceTaskPath, { method: 'DELETE' });
+    if (!delRes.ok) throw new Error(`Failed to delete task from source list after move: ${delRes.status}`);
 
-    return `${targetListSourceId}:${created.id}`;
+    return `${targetListSourceId}:${createdId}`;
   }
 
   private async assertRemoteRecurrenceWriteAllowed(

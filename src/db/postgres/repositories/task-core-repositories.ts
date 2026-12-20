@@ -59,6 +59,7 @@ import {
   weeklyOneThing,
 } from '../schema';
 import { canonicalTaskSourceType } from '@/lib/tasks/source-hierarchy';
+import { SOURCE_RECURRENCE_PENDING, sourceRecurrenceFenceAllows } from '@/lib/recurrence/source-write-operation';
 import { getLocalToday } from '@/lib/utils/date';
 import { taskTimeActivities } from '../schema/tasks';
 import type { PostgresDatabase, PostgresTransaction } from '../runtime';
@@ -3844,6 +3845,9 @@ class PostgresTaskMutationRepository implements TaskMutationRepository {
         .where(eq(tasks.id, request.taskId)).limit(1).for('update');
       if (!current) return { kind: 'not-found' } as const;
       const currentTask = toMoveTaskRow(current);
+      if (!sourceRecurrenceFenceAllows(currentTask, request.patch, request.sourceRecurrenceFence)) {
+        return { kind: 'revision-conflict', currentUpdatedAt: currentTask.updatedAt } as const;
+      }
       if (currentTask.updatedAt !== request.expectedUpdatedAt) {
         return { kind: 'revision-conflict', currentUpdatedAt: currentTask.updatedAt } as const;
       }
@@ -4164,7 +4168,8 @@ class PostgresTaskRemovalRepository implements TaskRemovalRepository {
       const [current] = await tx.select(MOVE_TASK_COLUMNS).from(tasks)
         .where(eq(tasks.id, input.taskId)).limit(1).for('update');
       if (!current) return { kind: 'not-found' } as const;
-      if (String(current.updatedAt) !== input.expectedUpdatedAt) {
+      if (String(current.updatedAt) !== input.expectedUpdatedAt
+        || current.syncStatus === SOURCE_RECURRENCE_PENDING) {
         return {
           kind: 'revision-conflict',
           currentUpdatedAt: String(current.updatedAt),
@@ -4446,6 +4451,7 @@ class PostgresWriteThroughTaskMoveRepository implements WriteThroughTaskMoveRepo
         eq(tasks.sourceId, request.expectedSourceId),
         eq(tasks.connectorInstanceId, request.expectedSourceConnectorInstanceId),
         eq(tasks.syncStatus, request.expectedSyncStatus),
+        ne(tasks.syncStatus, SOURCE_RECURRENCE_PENDING),
       )).returning({ id: tasks.id });
       return claimed.length === 1;
     });
@@ -5997,6 +6003,21 @@ class PostgresTaskOrganizationRepository implements TaskOrganizationRepository {
       sourceListId: tasks.sourceListId,
     }).from(tasks).where(eq(tasks.id, taskId)).limit(1);
     return row ?? null;
+  }
+
+  async findTaskMoveToListBySource(connectorInstanceId: string, sourceId: string): Promise<TaskMoveToListTaskRow | null> {
+    const rows = await this.db.select({
+      id: tasks.id,
+      sourceId: tasks.sourceId,
+      connectorType: tasks.connectorType,
+      connectorInstanceId: tasks.connectorInstanceId,
+      sourceListId: tasks.sourceListId,
+    }).from(tasks).where(and(
+      eq(tasks.connectorInstanceId, connectorInstanceId),
+      eq(tasks.sourceId, sourceId),
+      isNull(tasks.deletedAt),
+    )).limit(2);
+    return rows.length === 1 ? rows[0] : null;
   }
 
   async finalizeTaskMoveToList(input: {

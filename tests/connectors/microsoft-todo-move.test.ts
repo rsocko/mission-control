@@ -84,6 +84,53 @@ describe('Microsoft To Do list moves', () => {
     expect(newSourceId).toBe('AQMk/target+=:created/task-id');
   });
 
+  it('does not retry a possibly successful task creation', async () => {
+    const fetchMock = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'POST') throw new Error('connection lost');
+      return Response.json({ title: 'Move me', status: 'notStarted', importance: 'normal' });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { MicrosoftTodoConnector } = await import('@/lib/connectors/microsoft-todo');
+    const connector = new MicrosoftTodoConnector();
+    await connector.initialize(config);
+
+    await expect(connector.moveTaskToList('old:task', 'new')).rejects.toThrow('connection lost');
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(0);
+  });
+
+  it('reports an unconfirmed move when source deletion fails', async () => {
+    const fetchMock = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'POST') return Response.json({ id: 'copy' }, { status: 201 });
+      if (init?.method === 'DELETE') return new Response(null, { status: 500 });
+      return Response.json({ title: 'Move me', status: 'notStarted', importance: 'normal' });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { MicrosoftTodoConnector } = await import('@/lib/connectors/microsoft-todo');
+    const connector = new MicrosoftTodoConnector();
+    await connector.initialize(config);
+
+    await expect(connector.moveTaskToList('old:task', 'new')).rejects.toThrow('Failed to delete task');
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(1);
+  });
+
+  it('rejects moving a provider-owned recurring task before any mutation', async () => {
+    const fetchMock = vi.fn(async () => Response.json({
+      id: 'task', title: 'Recurring', status: 'notStarted', importance: 'normal',
+      createdDateTime: '2026-03-01T00:00:00Z', lastModifiedDateTime: '2026-03-01T00:00:00Z',
+      recurrence: { pattern: { type: 'daily', interval: 1 }, range: { type: 'noEnd', startDate: '2026-03-01' } },
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { MicrosoftTodoConnector } = await import('@/lib/connectors/microsoft-todo');
+    const { MicrosoftTodoMoveNotStartedError } = await import('@/lib/connectors/microsoft-todo/source-list-move');
+    const connector = new MicrosoftTodoConnector();
+    await connector.initialize(config);
+
+    await expect(connector.moveTaskToList('old:task', 'new')).rejects.toBeInstanceOf(MicrosoftTodoMoveNotStartedError);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it('uses the same encoded identity for attachments', async () => {
     const calls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {

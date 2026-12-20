@@ -53,6 +53,19 @@ describe('TaskConnectorSyncState', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('does not offer a generic retry for an unconfirmed source operation', () => {
+    render(
+      <TaskConnectorSyncState
+        syncStatus="source_recurrence_pending"
+        connectorType="microsoft-todo"
+        connectorInstanceId="todo-work"
+      />,
+    );
+    expect(screen.getByText('Source update unconfirmed')).toBeVisible();
+    expect(screen.getByText(/will not be retried automatically/i)).toBeVisible();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('prevents duplicate retries and announces a confirmed retry', async () => {
     vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
     let resolveSync!: (value: Response) => void;

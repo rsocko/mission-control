@@ -115,6 +115,13 @@ export function getTaskOperationPresentation(
     case 'pushing':
     case 'move_in_progress':
       return PRESENTATIONS.pending;
+    case 'source_recurrence_pending':
+      return {
+        ...PRESENTATIONS.blocked,
+        label: 'Source update unconfirmed',
+        detail: (sourceLabel: string) => `A ${sourceLabel} update is in progress or unconfirmed. It will not be retried automatically.`,
+        actionLabel: undefined,
+      };
     case 'push_error':
     case 'error':
       return PRESENTATIONS.failed;

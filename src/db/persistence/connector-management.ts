@@ -94,6 +94,7 @@ export interface SourceListRepairMoveResult {
   newTaskId?: string;
   success: boolean;
   error?: string;
+  outcome?: 'not-started' | 'unknown';
 }
 
 export interface SourceListRepairRecord {

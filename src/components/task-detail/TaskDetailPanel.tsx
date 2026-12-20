@@ -30,6 +30,7 @@ import { getLocalToday } from '@/lib/utils/client-date';
 import { getNextRecurringDate } from '@/lib/utils/recurrence';
 import { isSyntheticTag } from '@/lib/utils/synthetic-tags';
 import { cn } from '@/lib/utils';
+import { notifyTaskChanged } from '@/lib/task-change-events';
 import { formatTaskDetailUpdatedAt } from '@/lib/utils/task-detail-date';
 import { CONNECTOR_ICON_PATHS } from '@/lib/constants/colors';
 import { useResizablePanel } from '@/lib/hooks/useResizablePanel';
@@ -123,6 +124,7 @@ export function TaskDetailPanel({
   });
   const [recurrenceFocused, setRecurrenceFocused] = useState(false);
   const [showMoveDialog, setShowMoveDialog] = useState(false);
+  const [recoveringMove, setRecoveringMove] = useState(false);
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
 
   const titleRef = useRef<HTMLInputElement>(null);
@@ -880,6 +882,42 @@ export function TaskDetailPanel({
           onRetryComplete={() => onUpdate?.()}
         />
 
+        {task.sourceListMovePending && (
+          <div role="status" className="space-y-2 rounded border border-amber-400/40 p-3 text-sm text-[var(--text-secondary)]">
+            <p>
+              The Microsoft To Do list move is in progress or could not be confirmed. Do not retry it.
+              The task remains locked while the outcome is investigated.
+            </p>
+            {task.sourceListMoveRecoverable && (
+              <button
+                type="button"
+                disabled={recoveringMove}
+                onClick={async () => {
+                  setRecoveringMove(true);
+                  try {
+                    const response = await fetch(`/api/tasks/${encodeURIComponent(task.id)}/move-to-list`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ action: 'reconcile' }),
+                    });
+                    const result: { error?: string } = await response.json();
+                    if (!response.ok) throw new Error(result.error ?? 'Could not check the move');
+                    notifyTaskChanged(task.id);
+                    onUpdate?.();
+                  } catch (error) {
+                    toast.error(error instanceof Error ? error.message : 'Could not check the move');
+                  } finally {
+                    setRecoveringMove(false);
+                  }
+                }}
+                className="min-h-9 rounded border border-[var(--border)] px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50"
+              >
+                {recoveringMove ? 'Checking…' : 'Check move outcome'}
+              </button>
+            )}
+          </div>
+        )}
+
         <TaskDelegationSection
           key={`delegation-${task.id}`}
           taskId={task.id}
@@ -1059,6 +1097,7 @@ export function TaskDetailPanel({
         />
 
         <TaskPlanningSection
+          key={task.id}
           mode={mode}
           sectionRef={recurrenceSectionRef}
           headingRef={recurrenceHeadingRef}
@@ -1088,6 +1127,9 @@ export function TaskDetailPanel({
           onRecurrenceChange={(recurrence) => { void mutations.handleRecurrenceChange(recurrence); }}
           onRecurrenceModeChange={(recurrenceMode) => { void mutations.handleRecurrenceModeChange(recurrenceMode); }}
           onRecurrenceOptionsChange={(options) => { void mutations.handleRecurrenceOptionsChange(options); }}
+          sourceRecurrenceWrite={task.sourceRecurrenceWrite}
+          sourceRecurrenceSaving={mutations.sourceRecurrenceSaving}
+          onSourceRecurrenceWrite={mutations.handleSourceRecurrenceWrite}
           skipToCurrentDate={skipToCurrentDate}
           skippingToCurrent={mutations.skippingToCurrent}
           canEditDueDate={canEditDueDate}

@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import {
   ArrowLeft,
   CalendarClock,
@@ -837,9 +836,6 @@ function DocumentFilters({
               />
             );
           })}
-          <Link href="/settings/connectors?connectorType=document-intelligence&tab=advanced#owl-action-types" className="block min-h-10 px-2.5 py-2 text-xs text-[var(--text-secondary)] underline underline-offset-2">
-            Manage action types
-          </Link>
         </div>
       </CollapsibleSection>
 

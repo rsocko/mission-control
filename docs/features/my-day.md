@@ -96,12 +96,13 @@ Cancelled tasks already associated with the day appear in a separate collapsed s
 - **Needs Attention** combines recent planning friction, tasks added to My Day
   at least three times, and open tasks whose due date has moved later at least
   twice. Each task appears once with compact indicators for its matching reasons.
-- Use the Signals, Moved, and My Day controls to filter and rank the full
+- Use the Signals, Moved, and My Day icons in the single-row toolbar to filter and rank the full
   matching set by that reason; reasons may overlap. Signals cover the last 90
-  days, while reschedules and My Day appearances are lifetime measures. Select
-  All to restore the complete list.
+  days, while reschedules and My Day appearances are lifetime measures. Click
+  the selected icon again to restore the complete list. Labels appear on hover;
+  the toolbar has no visible labels or counts.
 - Snooze an item for one day, one week, a chosen time, or until a new planning
-  signal. A new signal also ends a timed snooze early. Select **Snoozed** to
+  signal. A new signal also ends a timed snooze early. Select the alarm-clock filter to
   find and restore hidden items. Snoozing only affects Needs Attention, not the
   task or its other suggestions.
 - A compact reschedule count appears on affected task rows

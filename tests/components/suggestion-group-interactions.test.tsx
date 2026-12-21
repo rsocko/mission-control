@@ -103,12 +103,12 @@ describe('SuggestionGroup task interactions', () => {
     renderGroup({ suggestions, attentionLegend: true, description: 'Planning signals' });
     expect(screen.getByText('Task 5')).toBeInTheDocument();
     expect(screen.queryByText('Task 6')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort by Moved (3)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort by Moved' }));
     expect(screen.getAllByText(/^Task [024]$/).map(node => node.textContent)).toEqual(['Task 0', 'Task 2', 'Task 4']);
     expect(screen.queryByText('Task 5')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort by My Day (3)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort by My Day' }));
     expect(screen.getAllByText(/^Task [024]$/).map(node => node.textContent)).toEqual(['Task 4', 'Task 2', 'Task 0']);
-    fireEvent.click(screen.getByRole('button', { name: 'Show snoozed suggestions (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show snoozed suggestions' }));
     expect(screen.getByText('Task 6')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Restore "Task 6" to needs attention' })).toBeInTheDocument();
   });

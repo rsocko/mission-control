@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AttentionSnoozeControl, selectAttentionTasks } from '@/components/today/AttentionControls';
+import { AttentionControls, AttentionSnoozeControl, selectAttentionTasks } from '@/components/today/AttentionControls';
 import type { SuggestionTask } from '@/components/today/types';
 import { toast } from '@/lib/toast';
 import { editableTaskPolicy } from '../fixtures/task-edit-policy';
@@ -28,6 +28,36 @@ afterEach(() => {
 });
 
 describe('attention triage', () => {
+  it('shows only icons and toggles each filter off to restore all suggestions', () => {
+    const onFilterChange = vi.fn();
+    const onSortChange = vi.fn();
+    const view = render(<AttentionControls tasks={[task]} filter="all"
+      onFilterChange={onFilterChange} onSortChange={onSortChange} />);
+    expect(screen.getByRole('group', { name: 'Needs attention filters' }).textContent).toBe('');
+    expect(screen.getAllByRole('button')).toHaveLength(4);
+    for (const [label, filter] of [['Signals', 'signals'], ['Moved', 'moved'], ['My Day', 'myDay']] as const) {
+      view.rerender(<AttentionControls tasks={[task]} filter="all"
+        onFilterChange={onFilterChange} onSortChange={onSortChange} />);
+      const button = screen.getByRole('button', { name: `Filter and sort by ${label}` });
+      expect(button.textContent).toBe('');
+      expect(button.querySelector('svg')).not.toBeNull();
+      fireEvent.click(button);
+      expect(onFilterChange).toHaveBeenLastCalledWith(filter);
+      expect(onSortChange).toHaveBeenLastCalledWith(filter);
+      view.rerender(<AttentionControls tasks={[task]} filter={filter}
+        onFilterChange={onFilterChange} onSortChange={onSortChange} />);
+      expect(button).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(button);
+      expect(onFilterChange).toHaveBeenLastCalledWith('all');
+      expect(onSortChange).toHaveBeenLastCalledWith('signals');
+    }
+    view.rerender(<AttentionControls tasks={[task]} filter="snoozed"
+      onFilterChange={onFilterChange} onSortChange={onSortChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show snoozed suggestions' }));
+    expect(onFilterChange).toHaveBeenLastCalledWith('all');
+    expect(onSortChange).toHaveBeenLastCalledWith('signals');
+  });
+
   it('sorts the entire result set and allows overlapping reasons', () => {
     const tasks = Array.from({ length: 205 }, (_, i): SuggestionTask => ({
       ...task,

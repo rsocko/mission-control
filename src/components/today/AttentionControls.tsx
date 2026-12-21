@@ -52,15 +52,6 @@ export function AttentionControls({
   onFilterChange: (value: AttentionFilter) => void;
   onSortChange: (value: AttentionSort) => void;
 }) {
-  const active = tasks.filter(task => !task.attentionSnooze);
-  const counts = {
-    all: active.length,
-    signals: active.filter(task => task.attentionIndicators?.planningSignals !== undefined).length,
-    moved: active.filter(task => task.attentionIndicators?.rescheduled !== undefined).length,
-    myDay: active.filter(task => task.attentionIndicators?.myDayAppearancesAtLeast !== undefined).length,
-    snoozed: tasks.length - active.length,
-  };
-
   useEffect(() => {
     const now = Date.now();
     const next = tasks.reduce((earliest, task) => {
@@ -77,22 +68,17 @@ export function AttentionControls({
   }, [tasks]);
 
   const reasonButtons = [
-    { filter: 'signals' as const, sort: 'signals' as const, label: 'Signals', count: counts.signals, Icon: History },
-    { filter: 'moved' as const, sort: 'moved' as const, label: 'Moved', count: counts.moved, Icon: RotateCcw },
-    { filter: 'myDay' as const, sort: 'myDay' as const, label: 'My Day', count: counts.myDay, Icon: CalendarDays },
+    { filter: 'signals' as const, sort: 'signals' as const, label: 'Signals', Icon: History },
+    { filter: 'moved' as const, sort: 'moved' as const, label: 'Moved', Icon: RotateCcw },
+    { filter: 'myDay' as const, sort: 'myDay' as const, label: 'My Day', Icon: CalendarDays },
   ];
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] px-3 py-2 text-xs">
-      <button type="button" aria-label={`Show all attention reasons (${counts.all})`}
-        aria-pressed={filter === 'all'}
-        onClick={() => { onFilterChange('all'); onSortChange('signals'); }}
-        className={`inline-flex min-h-11 items-center rounded-md px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)] ${filter === 'all' ? 'bg-[var(--surface-2)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:bg-[var(--surface-2)]'}`}>
-        All <span className="ml-1 tabular-nums">{counts.all}</span>
-      </button>
-      {reasonButtons.map(({ filter: reason, sort, label, count, Icon }) => (
+    <div role="group" aria-label="Needs attention filters"
+      className="flex flex-nowrap items-center gap-1 border-b border-[var(--border-subtle)] px-3 py-1">
+      {reasonButtons.map(({ filter: reason, sort, label, Icon }) => (
         <button key={reason} type="button"
-          aria-label={`Filter and sort by ${label} (${count})`}
+          aria-label={`Filter and sort by ${label}`}
           aria-pressed={filter === reason}
           title={`Filter to ${label.toLowerCase()} and sort by most ${label === 'My Day' ? 'appearances' : label.toLowerCase()}`}
           onClick={() => {
@@ -100,23 +86,20 @@ export function AttentionControls({
             onFilterChange(selected ? 'all' : reason);
             onSortChange(selected ? 'signals' : sort);
           }}
-          className={`inline-flex min-h-11 items-center gap-1 rounded-md px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)] ${filter === reason ? 'bg-[var(--surface-2)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:bg-[var(--surface-2)]'}`}>
-          <Icon size={14} aria-hidden="true" />
-          <span>{label}</span>
-          <span className="tabular-nums">{count}</span>
+          className={`inline-flex size-7 shrink-0 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)] ${filter === reason ? 'text-[var(--accent-400)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}>
+          <Icon size={16} aria-hidden="true" />
         </button>
       ))}
-      <button type="button" aria-label={`Show snoozed suggestions (${counts.snoozed})`}
+      <button type="button" aria-label="Show snoozed suggestions"
         aria-pressed={filter === 'snoozed'}
-        onClick={() => onFilterChange(filter === 'snoozed' ? 'all' : 'snoozed')}
-        className={`inline-flex min-h-11 items-center gap-1 rounded-md px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)] ${filter === 'snoozed' ? 'bg-[var(--surface-2)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:bg-[var(--surface-2)]'}`}>
-        <AlarmClock size={14} aria-hidden="true" />
-        <span>Snoozed</span>
-        <span className="tabular-nums">{counts.snoozed}</span>
+        title="Show snoozed suggestions. A new planning signal ends a snooze early."
+        onClick={() => {
+          onFilterChange(filter === 'snoozed' ? 'all' : 'snoozed');
+          onSortChange('signals');
+        }}
+        className={`inline-flex size-7 shrink-0 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)] ${filter === 'snoozed' ? 'text-[var(--accent-400)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}>
+        <AlarmClock size={16} aria-hidden="true" />
       </button>
-      <p className="w-full text-[var(--text-secondary)]">
-        Snoozes end early when a new planning signal is recorded.
-      </p>
     </div>
   );
 }
@@ -180,7 +163,7 @@ export function AttentionSnoozeControl({ task }: { task: SuggestionTask }) {
           title="A new planning signal ends the snooze early."
           disabled={busy}
           hideChevron
-          className="size-11 min-w-11 justify-center p-0"
+          className="size-7 min-w-7 justify-center p-0"
         >
           <AlarmClock size={16} aria-hidden="true" />
         </SelectTrigger>

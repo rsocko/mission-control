@@ -89,10 +89,10 @@ describe('MobileSuggestions pagination', () => {
       onSelectTask={vi.fn()} completingIds={new Set()} initialExpanded />);
     fireEvent.click(screen.getByRole('button', { name: 'Needs Attention (2)' }));
     expect(screen.getByText('Overdue task 2')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort by Moved (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort by Moved' }));
     expect(screen.getByText('Overdue task 1')).toBeInTheDocument();
     expect(screen.queryByText('Overdue task 2')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Show snoozed suggestions (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show snoozed suggestions' }));
     expect(screen.getByRole('button', { name: 'Restore "Overdue task 3" to needs attention' })).toBeInTheDocument();
   });
 
@@ -320,9 +320,9 @@ describe('MobileSuggestions pagination', () => {
     expect(heading.className).toContain('bg-orange-900/20');
     fireEvent.click(heading);
 
-    expect(screen.getByText('Signals')).toBeTruthy();
-    expect(screen.getByText('Moved')).toBeTruthy();
-    expect(screen.getByText('My Day')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filter and sort by Signals' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filter and sort by Moved' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filter and sort by My Day' })).toBeTruthy();
     expect(screen.getByRole('img', { name: '2 recent planning friction signals' })).toHaveTextContent('2');
     expect(screen.getByRole('img', { name: 'Rescheduled 3 times' })).toHaveTextContent('3');
     expect(screen.getByRole('img', { name: 'On My Day at least 3 times' })).toHaveTextContent('3+');

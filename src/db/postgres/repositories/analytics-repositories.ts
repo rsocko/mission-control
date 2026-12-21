@@ -606,6 +606,7 @@ function createInsightsRepository(pool: Pool): InsightsAnalyticsRepository {
       const { rows } = await pool.query<{
         task_id: string;
         event_type: string;
+        occurred_at: string;
         previous_value: string | null;
         new_value: string | null;
         title: string;
@@ -613,7 +614,7 @@ function createInsightsRepository(pool: Pool): InsightsAnalyticsRepository {
         push_count: number;
         source_list_name: string | null;
       }>(
-        `SELECT history.task_id, history.event_type, history.previous_value, history.new_value,
+        `SELECT history.task_id, history.event_type, history.occurred_at, history.previous_value, history.new_value,
                 task.title, task.due_date, task.push_count, task.source_list_name
          FROM task_history_events history
          INNER JOIN tasks task ON history.task_id = task.id
@@ -626,6 +627,7 @@ function createInsightsRepository(pool: Pool): InsightsAnalyticsRepository {
       return rows.map((row): AnalyticsPlanningFrictionEvent => ({
         taskId: row.task_id,
         eventType: row.event_type,
+        occurredAt: row.occurred_at,
         previousValue: row.previous_value,
         newValue: row.new_value,
         title: row.title,

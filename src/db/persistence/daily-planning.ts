@@ -391,6 +391,17 @@ export interface MyDayRemoteIdentity {
 
 export interface MyDayPlanningRepository {
   dayView(query: MyDayDayViewQuery): Promise<MyDayDayViewProjection>;
+  listAttentionSnoozes(now: string, eventTypes: readonly string[]): Promise<Array<{
+    taskId: string;
+    untilAt: string | null;
+  }>>;
+  snoozeAttention(command: {
+    taskId: string;
+    now: string;
+    untilAt: string | null;
+    eventTypes: readonly string[];
+  }): Promise<boolean>;
+  restoreAttention(taskId: string): Promise<void>;
   listSuggestionExclusions(date: string): Promise<string[]>;
   excludeSuggestion(command: {
     id: string;

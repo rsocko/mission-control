@@ -138,6 +138,7 @@ describe('insights configured-timezone bucketing', () => {
       {
         taskId: 'task-1',
         eventType: 'due_date_pushed',
+        occurredAt: '2026-08-14T12:00:00.000Z',
         previousValue: '2026-08-10',
         newValue: '2026-08-14',
         title: 'Plan launch',
@@ -148,6 +149,7 @@ describe('insights configured-timezone bucketing', () => {
       {
         taskId: 'task-1',
         eventType: 'due_date_pushed',
+        occurredAt: '2026-08-15T12:00:00.000Z',
         previousValue: '2026-08-14',
         newValue: '2026-08-20',
         title: 'Plan launch',
@@ -171,6 +173,11 @@ describe('insights configured-timezone bucketing', () => {
       pushedTaskCount: 1,
       totalDaysDeferred: 10,
       averageDaysPerPush: 5,
+      dailySignals: expect.arrayContaining([
+        { date: '2026-08-14', count: 1 },
+        { date: '2026-08-15', count: 1 },
+        { date: '2026-08-16', count: 0 },
+      ]),
       topTasks: [expect.objectContaining({
         id: 'task-1',
         signalsInPeriod: 2,

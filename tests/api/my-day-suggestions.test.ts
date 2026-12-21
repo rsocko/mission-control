@@ -10,6 +10,8 @@ describe('GET /api/my-day suggestions', () => {
   let deleteMyDay: typeof import('@/app/api/my-day/route').DELETE;
   let hideSuggestion: typeof import('@/app/api/my-day/suggestions/not-today/route').POST;
   let restoreSuggestion: typeof import('@/app/api/my-day/suggestions/not-today/route').DELETE;
+  let snoozeAttention: typeof import('@/app/api/my-day/suggestions/attention-snooze/route').POST;
+  let restoreAttention: typeof import('@/app/api/my-day/suggestions/attention-snooze/route').DELETE;
 
   beforeAll(async () => {
     process.env.MC_DB_PATH = ':memory:';
@@ -35,11 +37,12 @@ describe('GET /api/my-day suggestions', () => {
     });
     vi.resetModules();
 
-    const [dbModule, schemaModule, routeModule, notTodayRouteModule] = await Promise.all([
+    const [dbModule, schemaModule, routeModule, notTodayRouteModule, attentionRouteModule] = await Promise.all([
       importInitializedSqliteDatabase(),
       import('@/db/schema'),
       import('@/app/api/my-day/route'),
       import('@/app/api/my-day/suggestions/not-today/route'),
+      import('@/app/api/my-day/suggestions/attention-snooze/route'),
     ]);
     db = dbModule.default;
     sqlite = dbModule.sqlite;
@@ -49,6 +52,8 @@ describe('GET /api/my-day suggestions', () => {
     deleteMyDay = routeModule.DELETE;
     hideSuggestion = notTodayRouteModule.POST;
     restoreSuggestion = notTodayRouteModule.DELETE;
+    snoozeAttention = attentionRouteModule.POST;
+    restoreAttention = attentionRouteModule.DELETE;
 
     const recent = '2026-08-04T12:00:00.000Z';
     const old = '2026-07-01T12:00:00.000Z';
@@ -399,6 +404,93 @@ describe('GET /api/my-day suggestions', () => {
     expect(body.suggestions.needsAttention.map(({ id }) => id))
       .not.toContain('attention-scheduled');
   });
+
+  it('snoozes only attention suggestions, expires them, and wakes them on a new signal', async () => {
+    const taskId = 'attention-overlap';
+    const post = (untilAt: string | null) => snoozeAttention(new Request(
+      'http://localhost/api/my-day/suggestions/attention-snooze',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId, untilAt }) },
+    ));
+    const read = async () => {
+      const response = await getMyDay(new Request('http://localhost/api/my-day?date=2026-08-05'));
+      expect(response.status).toBe(200);
+      const body = await response.json() as { suggestions: Record<string, Array<{
+        id: string;
+        attentionSnooze?: { untilAt: string | null } | null;
+      }>> };
+      return body.suggestions;
+    };
+
+    expect((await post(null)).status).toBe(200);
+    let groups = await read();
+    expect(groups.needsAttention.find(task => task.id === taskId)?.attentionSnooze).toEqual({ untilAt: null });
+    expect(groups.repeatedlyRescheduled.some(task => task.id === taskId)).toBe(true);
+
+    sqlite.prepare(`INSERT INTO task_history_events (task_id, event_type, occurred_at, recorded_at, provenance)
+      VALUES (?, 'snooze_extended', ?, ?, 'test')`).run(taskId, new Date().toISOString(), new Date().toISOString());
+    groups = await read();
+    expect(groups.needsAttention.find(task => task.id === taskId)?.attentionSnooze).toBeNull();
+
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+    expect((await post(future)).status).toBe(200);
+    expect((await read()).needsAttention.find(task => task.id === taskId)?.attentionSnooze).toEqual({ untilAt: future });
+    sqlite.prepare('UPDATE attention_snoozes SET until_at = ? WHERE task_id = ?')
+      .run('2000-01-01T00:00:00.000Z', taskId);
+    expect((await read()).needsAttention.find(task => task.id === taskId)?.attentionSnooze).toBeNull();
+
+    expect((await post(future)).status).toBe(200);
+    sqlite.prepare(`INSERT INTO task_history_events (task_id, event_type, occurred_at, recorded_at, provenance)
+      VALUES (?, 'due_date_pushed', ?, ?, 'test')`).run(taskId, new Date().toISOString(), new Date().toISOString());
+    expect((await read()).needsAttention.find(task => task.id === taskId)?.attentionSnooze).toBeNull();
+    expect((await post(future)).status).toBe(200);
+    expect((await restoreAttention(new Request(
+      `http://localhost/api/my-day/suggestions/attention-snooze?taskId=${taskId}`, { method: 'DELETE' },
+    ))).status).toBe(200);
+    expect((await read()).needsAttention.find(task => task.id === taskId)?.attentionSnooze).toBeNull();
+    expect((await post('2000-01-01T00:00:00.000Z')).status).toBe(400);
+    expect((await snoozeAttention(new Request('http://localhost/api/my-day/suggestions/attention-snooze', {
+      method: 'POST', body: JSON.stringify({ taskId: 'missing-task', untilAt: null }),
+    }))).status).toBe(404);
+  });
+
+  it('returns all attention matches and all overlapping reasons beyond 200', async () => {
+    const timestamp = '2026-08-04T12:00:00.000Z';
+    const ids = Array.from({ length: 205 }, (_, i) => `large-attention-${String(i).padStart(3, '0')}`);
+    for (let offset = 0; offset < ids.length; offset += 25) {
+      await db.insert(schema.tasks).values(ids.slice(offset, offset + 25).map(id => ({
+        id, sourceId: id, connectorType: 'local', connectorInstanceId: 'local', title: id,
+        status: 'todo', priority: 'none', pushCount: 2,
+        createdAt: timestamp, updatedAt: timestamp, lastSyncedAt: timestamp,
+      })));
+    }
+    const addDay = sqlite.prepare('INSERT INTO my_day_items (id, task_id, date, "order", added_at) VALUES (?, ?, ?, 0, ?)');
+    const addSignal = sqlite.prepare(`INSERT INTO task_history_events
+      (task_id, event_type, occurred_at, recorded_at, provenance) VALUES (?, 'due_date_pushed', ?, ?, 'test')`);
+    sqlite.transaction(() => {
+      for (const id of ids) {
+        for (const date of ['2026-08-01', '2026-08-02', '2026-08-03']) addDay.run(`${id}-${date}`, id, date, timestamp);
+        addSignal.run(id, timestamp, timestamp);
+      }
+    })();
+
+    const response = await getMyDay(new Request('http://localhost/api/my-day?date=2026-08-05'));
+    expect(response.status).toBe(200);
+    const body = await response.json() as { suggestions: { needsAttention: Array<{
+      id: string;
+      attentionIndicators: { planningSignals?: number; rescheduled?: number; myDayAppearancesAtLeast?: number };
+    }> } };
+    const matches = body.suggestions.needsAttention.filter(task => task.id.startsWith('large-attention-'));
+    expect(matches).toHaveLength(205);
+    expect(matches.every(task => task.attentionIndicators.planningSignals === 1
+      && task.attentionIndicators.rescheduled === 2
+      && task.attentionIndicators.myDayAppearancesAtLeast === 3)).toBe(true);
+    sqlite.transaction(() => {
+      for (const id of ids) {
+        sqlite.prepare('DELETE FROM my_day_items WHERE task_id = ?').run(id);
+        sqlite.prepare('DELETE FROM tasks WHERE id = ?').run(id);
+      }
+    })();
+  }, 30_000);
 
   it('hides a task only from AI recommendations for the selected date', async () => {
     const hideResponse = await hideSuggestion(new Request(

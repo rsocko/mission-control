@@ -101,6 +101,14 @@ const filters = {
 };
 
 describe('FlowInsightsSection', () => {
+  it('opens cycle and aging tasks in the host when requested', () => {
+    const onOpenTask = vi.fn();
+    render(<FlowInsightsSection data={data} filters={filters} onFilterChange={vi.fn()} onOpenTask={onOpenTask} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reworked cycle' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Oldest active task' }));
+    expect(onOpenTask.mock.calls).toEqual([['cycle-1'], ['oldest']]);
+  });
+
   it('defines each report, surfaces partial history, and orders aging drill-through oldest first', () => {
     render(<FlowInsightsSection data={data} filters={filters} onFilterChange={vi.fn()} />);
 

@@ -17,6 +17,7 @@ import { TaskBlockedBadge, TaskStatusIndicator } from '@/components/task-list/Ta
 import { NEXT_7_DAYS_LABEL } from '@/lib/tasks/due-window';
 import { resolveSuggestionGroupColors } from './suggestion-group-colors';
 import { AttentionIndicators, AttentionLegend } from './AttentionIndicators';
+import { AttentionControls, AttentionSnoozeControl, selectAttentionTasks, type AttentionFilter, type AttentionSort } from './AttentionControls';
 
 interface MobileSuggestionsProps {
   suggestions: SuggestionGroups;
@@ -105,7 +106,12 @@ export function MobileSuggestions({
   const [expandedGroup, setExpandedGroup] = useState<keyof SuggestionGroups | null>(null);
   const prefersReducedMotion = useReducedMotion();
 
-  const totalSuggestions = GROUPS.reduce((sum, group) => sum + suggestions[group.key].length, 0);
+  const totalSuggestions = GROUPS.reduce((sum, group) => sum + (
+    group.key === 'needsAttention'
+      ? suggestions[group.key].filter(task => !task.attentionSnooze).length
+      : suggestions[group.key].length
+  ), 0);
+  const hasGroups = GROUPS.some(group => suggestions[group.key].length > 0);
   const hasSuggestedTasks = suggestions.aiRecommended.length > 0;
   const groupColors = resolveSuggestionGroupColors(GROUPS, suggestions);
 
@@ -113,7 +119,7 @@ export function MobileSuggestions({
     setExpandedGroup((prev) => (prev === key ? null : key));
   }, []);
 
-  if (totalSuggestions === 0 && !hasSuggestedTasks) return null;
+  if (!hasGroups && !hasSuggestedTasks) return null;
 
   return (
     <div className="md:hidden mt-4">
@@ -127,7 +133,7 @@ export function MobileSuggestions({
         className="mx-4 mb-4"
       />
 
-      {totalSuggestions > 0 && (
+      {hasGroups && (
         <div className="border-t border-[var(--border)]">
           <button
             onClick={() => setSectionExpanded(!sectionExpanded)}
@@ -232,9 +238,12 @@ function MobileSuggestionAccordion({
   const containerRef = useRef<HTMLDivElement>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>(defaultSortDirection);
+  const [attentionFilter, setAttentionFilter] = useState<AttentionFilter>('all');
+  const [attentionSort, setAttentionSort] = useState<AttentionSort>('signals');
   const styles = COLOR_STYLES[color] || COLOR_STYLES.blue;
 
   const sortedTasks = useMemo(() => {
+    if (attentionLegend) return selectAttentionTasks(tasks, attentionFilter, attentionSort);
     if (!sortable) return tasks;
     return [...tasks].sort((a, b) => {
       if (!a.dueDate && !b.dueDate) return 0;
@@ -243,9 +252,10 @@ function MobileSuggestionAccordion({
       const cmp = a.dueDate.localeCompare(b.dueDate);
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [tasks, sortable, sortDir]);
+  }, [tasks, sortable, sortDir, attentionLegend, attentionFilter, attentionSort]);
 
   const totalPages = Math.ceil(sortedTasks.length / PAGE_SIZE);
+  const displayedCount = attentionLegend ? tasks.filter(task => !task.attentionSnooze).length : tasks.length;
   const clampedPage = Math.min(pageIndex, Math.max(0, totalPages - 1));
   const visibleTasks = sortedTasks.slice(clampedPage * PAGE_SIZE, (clampedPage + 1) * PAGE_SIZE);
 
@@ -276,11 +286,11 @@ function MobileSuggestionAccordion({
         onClick={handleToggle}
         className={`w-full flex items-center gap-3 px-4 py-3 min-h-[48px] ${styles.bg} active:brightness-110 transition-[filter]`}
         aria-expanded={expanded}
-        aria-label={`${title} (${tasks.length})`}
+        aria-label={`${title} (${displayedCount})`}
       >
         <span className={styles.header}>{icon}</span>
         <span className={`text-sm font-semibold ${styles.header} flex-1 text-left uppercase`}>{title}</span>
-        <span className={`text-sm font-mono ${styles.header}`}>{tasks.length}</span>
+        <span className={`text-sm font-mono ${styles.header}`}>{displayedCount}</span>
         <motion.span
           animate={{ rotate: expanded ? 90 : 0 }}
           transition={{ duration: 0.15 }}
@@ -307,6 +317,15 @@ function MobileSuggestionAccordion({
                   <a className="ml-2 inline-block font-medium text-[var(--accent-400)] underline-offset-2 active:underline" href={learnMoreHref} aria-label="View planning friction insights">
                     Insights
                   </a>
+                )}
+                {attentionLegend && (
+                  <AttentionControls
+                    tasks={tasks}
+                    filter={attentionFilter}
+                    sort={attentionSort}
+                    onFilterChange={value => { setAttentionFilter(value); setPageIndex(0); }}
+                    onSortChange={value => { setAttentionSort(value); setPageIndex(0); }}
+                  />
                 )}
               </div>
             )}
@@ -355,6 +374,7 @@ function MobileSuggestionAccordion({
                       )}
                     </span>
                   </button>
+                  {attentionLegend && <AttentionSnoozeControl task={task} />}
                   <button
                     type="button"
                     onClick={() => onAdd(task.id)}
@@ -365,6 +385,7 @@ function MobileSuggestionAccordion({
                   </button>
                 </div>
               ))}
+              {sortedTasks.length === 0 && <p className="px-4 py-4 text-sm text-[var(--text-secondary)]">No matching suggestions.</p>}
             </div>
 
             {/* Pagination */}

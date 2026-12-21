@@ -79,6 +79,7 @@ import {
   resolvePostgresTaskTransferIdentityTargets,
 } from './task-transfer-identity';
 import { cleanupTaskAssociationsInTransaction } from './task-deletion';
+import { PLANNING_FRICTION_EVENT_TYPES } from '@/db/persistence/planning-signals';
 import { decodeLenientJsonArray, decodeLenientJsonObject } from '@/db/persistence/value-codecs';
 import { eventSubscriptionMatches, parseEventTypes } from '@/db/persistence/event-outbox';
 import { mergeSmartScoreMomentumRows } from '@/lib/tasks/core/smart-score-momentum';
@@ -1684,6 +1685,26 @@ async function repointTaskReferences(
     sql`UPDATE project_auto_include_exclusions SET task_id = ${successorTaskId} WHERE task_id = ${sourceTaskId}`,
   ];
   for (const statement of simpleRepoints) await tx.execute(statement);
+
+  const frictionTypes = sql.join(PLANNING_FRICTION_EVENT_TYPES.map(type => sql`${type}`), sql`, `);
+  const now = new Date().toISOString();
+  await tx.execute(sql`
+    INSERT INTO attention_snoozes (task_id, snoozed_at, until_at, signal_count)
+    SELECT ${successorTaskId}, s.snoozed_at, s.until_at,
+      (SELECT COUNT(*) FROM task_history_events h
+       WHERE h.task_id = ${successorTaskId} AND h.event_type IN (${frictionTypes}))
+    FROM attention_snoozes s
+    WHERE s.task_id = ${sourceTaskId}
+      AND (s.until_at IS NULL OR s.until_at > ${now})
+      AND s.signal_count >= (SELECT COUNT(*) FROM task_history_events h
+        WHERE h.task_id = ${sourceTaskId} AND h.event_type IN (${frictionTypes}))
+    ON CONFLICT (task_id) DO UPDATE SET
+      snoozed_at = EXCLUDED.snoozed_at, until_at = EXCLUDED.until_at, signal_count = EXCLUDED.signal_count
+    WHERE (attention_snoozes.until_at IS NOT NULL AND attention_snoozes.until_at <= ${now})
+      OR attention_snoozes.signal_count < (SELECT COUNT(*) FROM task_history_events h
+        WHERE h.task_id = ${successorTaskId} AND h.event_type IN (${frictionTypes}))
+  `);
+  await tx.execute(sql`DELETE FROM attention_snoozes WHERE task_id = ${sourceTaskId}`);
 
   await rebuildProjectPlacements(tx, sourceTaskId, successorTaskId);
 

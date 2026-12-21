@@ -459,6 +459,13 @@ export const myDaySuggestionExclusions = pgTable('my_day_suggestion_exclusions',
   uniqueIndex('idx_my_day_suggestion_exclusions_task_date').on(table.taskId, table.date),
 ]);
 
+export const attentionSnoozes = pgTable('attention_snoozes', {
+  taskId: text('task_id').primaryKey().references(() => tasks.id, { onDelete: 'cascade' }),
+  snoozedAt: text('snoozed_at').notNull(),
+  untilAt: text('until_at'),
+  signalCount: integer('signal_count').notNull(),
+});
+
 // ─── FOCUS ITEMS (Focus 3 Widget) ───────────────────────────────────────────
 
 export const focusItems = pgTable('focus_items', {

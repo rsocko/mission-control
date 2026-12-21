@@ -54,6 +54,29 @@ export function describeDailyPlanningPersistenceContract(
       persistence = harness.persistence;
     });
 
+    it('snoozes attention until expiry or a new signal and supports restoration', async () => {
+      await harness.seedTasks([{ id: 'contract-attention' }]);
+      const eventTypes = ['due_date_pushed'];
+      const command = {
+        taskId: 'contract-attention',
+        now: PLANNING_NOW,
+        untilAt: '2026-09-06T12:00:00.000Z',
+        eventTypes,
+      };
+      await expect(persistence.myDay.snoozeAttention({ ...command, taskId: 'missing' })).resolves.toBe(false);
+      await expect(persistence.myDay.snoozeAttention(command)).resolves.toBe(true);
+      await expect(persistence.myDay.listAttentionSnoozes(PLANNING_NOW, eventTypes))
+        .resolves.toEqual([{ taskId: command.taskId, untilAt: command.untilAt }]);
+      await expect(persistence.myDay.listAttentionSnoozes(command.untilAt, eventTypes)).resolves.toEqual([]);
+      await harness.seedFrictionEvents(command.taskId, 1);
+      await expect(persistence.myDay.listAttentionSnoozes(PLANNING_NOW, eventTypes)).resolves.toEqual([]);
+      await persistence.myDay.snoozeAttention({ ...command, untilAt: null });
+      await expect(persistence.myDay.listAttentionSnoozes(PLANNING_NOW, eventTypes))
+        .resolves.toEqual([{ taskId: command.taskId, untilAt: null }]);
+      await persistence.myDay.restoreAttention(command.taskId);
+      await expect(persistence.myDay.listAttentionSnoozes(PLANNING_NOW, eventTypes)).resolves.toEqual([]);
+    });
+
     it('replaces the energy check-in for a date and keeps other dates intact', async () => {
       await expect(persistence.energy.getForDate(PLANNING_DATE)).resolves.toBeNull();
 
@@ -406,7 +429,7 @@ export function describeDailyPlanningPersistenceContract(
       });
     });
 
-    it('excludes future-dated friction tasks before applying the suggestion limit', async () => {
+    it('excludes future-dated friction tasks without limiting attention sources', async () => {
       await harness.seedTasks([
         { id: 'friction-future', dueDate: '2026-09-06', pushCount: 9 },
         { id: 'friction-future-scheduled', dueDate: '2026-09-04', pushCount: 8 },
@@ -459,8 +482,10 @@ export function describeDailyPlanningPersistenceContract(
         ...dayViewQuery(),
         suggestionLimit: 1,
       });
-      expect(limited.suggestions.planningSignals).toHaveLength(1);
-      expect(limited.suggestions.planningSignals[0].id).toBe('friction-overdue');
+      expect(limited.suggestions.planningSignals.map((task) => task.id).sort()).toEqual([
+        'friction-overdue', 'friction-today', 'friction-undated',
+      ]);
+      expect(limited.suggestions.carriedForward.map((task) => task.id)).toEqual(['friction-undated']);
       expect(limited.suggestions.repeatedlyRescheduled.map((task) => task.id))
         .toEqual(['friction-undated']);
 

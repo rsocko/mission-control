@@ -29,6 +29,7 @@ interface Props {
   data: FlowInsightsResult;
   filters: FlowFilterValues;
   onFilterChange: (name: keyof FlowFilterValues, value: string) => void;
+  onOpenTask?: (taskId: string) => void;
 }
 
 const STATUS_COLORS = {
@@ -83,7 +84,7 @@ function FilterSelect({
   );
 }
 
-export function FlowInsightsSection({ data, filters, onFilterChange }: Props) {
+export function FlowInsightsSection({ data, filters, onFilterChange, onOpenTask }: Props) {
   const commitStaleDraft = (input: HTMLInputElement) => {
     const parsed = Number(input.value);
     if (!Number.isFinite(parsed)) {
@@ -231,9 +232,11 @@ export function FlowInsightsSection({ data, filters, onFilterChange }: Props) {
               <ol className="space-y-2">
                 {data.cycleTime.items.slice(0, 5).map(item => (
                   <li key={item.taskId} className="flex items-center justify-between gap-3 text-xs">
-                    <Link className="truncate text-slate-300 hover:text-cyan-300" href={`/?taskId=${encodeURIComponent(item.taskId)}`}>
-                      {item.title}
-                    </Link>
+                    {onOpenTask ? (
+                      <button type="button" className="truncate text-left text-slate-300 hover:text-cyan-300" onClick={() => onOpenTask(item.taskId)}>{item.title}</button>
+                    ) : (
+                      <Link className="truncate text-slate-300 hover:text-cyan-300" href={`/?taskId=${encodeURIComponent(item.taskId)}`}>{item.title}</Link>
+                    )}
                     <span className="shrink-0 tabular-nums text-slate-400">
                       {item.days}d{item.reworkCount > 0 ? ` · ${item.reworkCount} rework` : ''}
                     </span>
@@ -294,9 +297,11 @@ export function FlowInsightsSection({ data, filters, onFilterChange }: Props) {
               <ol className="space-y-2">
                 {data.agingWip.items.map(item => (
                   <li key={item.taskId} className="flex items-center justify-between gap-3 text-xs">
-                    <Link className="truncate text-slate-300 hover:text-amber-300" href={`/?taskId=${encodeURIComponent(item.taskId)}`}>
-                      {item.title}
-                    </Link>
+                    {onOpenTask ? (
+                      <button type="button" className="truncate text-left text-slate-300 hover:text-amber-300" onClick={() => onOpenTask(item.taskId)}>{item.title}</button>
+                    ) : (
+                      <Link className="truncate text-slate-300 hover:text-amber-300" href={`/?taskId=${encodeURIComponent(item.taskId)}`}>{item.title}</Link>
+                    )}
                     <span className={item.stale ? 'shrink-0 tabular-nums text-amber-300' : 'shrink-0 tabular-nums text-slate-400'}>
                       {item.ageDays}d
                     </span>

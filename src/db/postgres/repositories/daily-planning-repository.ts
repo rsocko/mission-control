@@ -789,8 +789,8 @@ export function createPostgresDailyPlanningPersistence(
           AND ${activeVisibleTask('t')}`;
 
         const [carriedRows, signalRows] = await Promise.all([
-          query<{ taskId: string }>(pool, `
-            SELECT m.task_id AS "taskId" FROM my_day_items m
+          query<{ taskId: string; appearanceCount: number }>(pool, `
+            SELECT m.task_id AS "taskId", COUNT(*)::int AS "appearanceCount" FROM my_day_items m
             INNER JOIN tasks t ON t.id = m.task_id
             WHERE ${openTopVisible}
               AND (t.due_date IS NULL OR substr(t.due_date, 1, 10) <= $1)
@@ -825,9 +825,8 @@ export function createPostgresDailyPlanningPersistence(
             : Promise.resolve([]),
         ]);
 
-        const carriedIds = carriedRows
-          .map((row) => row.taskId)
-          .filter((taskId) => !excluded.has(taskId));
+        const carriedCounts = new Map(carriedRows.map((row) => [row.taskId, toCount(row.appearanceCount)]));
+        const carriedIds = carriedRows.map((row) => row.taskId).filter((taskId) => !excluded.has(taskId));
         const signalCounts = new Map(signalRows.map((row) => [row.taskId, toCount(row.count)]));
         const signalIds = signalRows
           .map((row) => row.taskId)
@@ -856,7 +855,10 @@ export function createPostgresDailyPlanningPersistence(
           repeatedlyRescheduled,
         ] = await Promise.all([
           byIds(signalIds),
-          byIds(carriedIds),
+          byIds(carriedIds).then((tasks) => tasks.map((task) => ({
+            ...task,
+            myDayAppearanceCount: carriedCounts.get(task.id) ?? 0,
+          }))),
           listSuggestions(`
             SELECT ${SUGGESTION_COLUMNS} FROM my_day_items m
             INNER JOIN tasks t ON t.id = m.task_id

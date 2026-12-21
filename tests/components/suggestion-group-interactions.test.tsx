@@ -92,23 +92,23 @@ describe('SuggestionGroup task interactions', () => {
       dueDate: `2026-08-${String(7 - index).padStart(2, '0')}`,
       attentionIndicators: {
         planningSignals: index + 1,
-        ...(index % 2 === 0 ? { rescheduled: 10 - index } : {}),
+        ...(index % 2 === 0 ? {
+          rescheduled: 10 - index,
+          myDayAppearancesAtLeast: 3,
+          myDayAppearances: index + 3,
+        } : {}),
       },
       attentionSnooze: index === 6 ? { untilAt: null } : null,
     }));
     renderGroup({ suggestions, attentionLegend: true, description: 'Planning signals' });
     expect(screen.getByText('Task 5')).toBeInTheDocument();
     expect(screen.queryByText('Task 6')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('combobox', { name: 'Filter needs attention by reason' }));
-    fireEvent.click(screen.getByRole('option', { name: /Moved/ }));
-    expect(screen.getByText('Task 4')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort by Moved (3)' }));
+    expect(screen.getAllByText(/^Task [024]$/).map(node => node.textContent)).toEqual(['Task 0', 'Task 2', 'Task 4']);
     expect(screen.queryByText('Task 5')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('combobox', { name: 'Sort needs attention' }));
-    fireEvent.click(screen.getByRole('option', { name: 'Due date' }));
-    const rows = screen.getAllByRole('button').filter(button => /^Task [024]/.test(button.textContent ?? ''));
-    expect(rows[0]).toHaveTextContent('Task 4');
-    fireEvent.click(screen.getByRole('combobox', { name: 'Filter needs attention by reason' }));
-    fireEvent.click(screen.getByRole('option', { name: /Snoozed/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort by My Day (3)' }));
+    expect(screen.getAllByText(/^Task [024]$/).map(node => node.textContent)).toEqual(['Task 4', 'Task 2', 'Task 0']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show snoozed suggestions (1)' }));
     expect(screen.getByText('Task 6')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Restore "Task 6" to needs attention' })).toBeInTheDocument();
   });

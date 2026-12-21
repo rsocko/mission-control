@@ -34,11 +34,16 @@ describe('attention triage', () => {
       id: `${i}`,
       title: `Task ${i}`,
       dueDate: i === 204 ? '2026-01-01' : null,
-      attentionIndicators: { planningSignals: i + 1, rescheduled: 205 - i, myDayAppearancesAtLeast: 3 },
+      attentionIndicators: {
+        planningSignals: i + 1,
+        rescheduled: 205 - i,
+        myDayAppearancesAtLeast: 3,
+        myDayAppearances: i + 3,
+      },
     }));
     expect(selectAttentionTasks(tasks, 'signals', 'signals')).toHaveLength(205);
     expect(selectAttentionTasks(tasks, 'moved', 'signals')[0].id).toBe('204');
-    expect(selectAttentionTasks(tasks, 'myDay', 'moved')[0].id).toBe('0');
+    expect(selectAttentionTasks(tasks, 'myDay', 'myDay')[0].id).toBe('204');
     expect(selectAttentionTasks(tasks, 'all', 'due')[0].id).toBe('204');
     expect(selectAttentionTasks(tasks, 'all', 'due').at(-1)?.dueDate).toBeNull();
   });
@@ -47,6 +52,8 @@ describe('attention triage', () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal('fetch', fetchMock);
     const view = render(<AttentionSnoozeControl task={task} />);
+    expect(screen.getByRole('combobox', { name: 'Snooze "Plan"' })).toBeInTheDocument();
+    expect(screen.queryByText('Snooze')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('combobox', { name: 'Snooze "Plan"' }));
     fireEvent.click(screen.getByRole('option', { name: 'Until new signal' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(

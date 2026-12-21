@@ -16,7 +16,7 @@ import { RECENTLY_DUE_SUGGESTION, REPLANNING_SUGGESTION, type SuggestionGroups, 
 import { TaskBlockedBadge, TaskStatusIndicator } from '@/components/task-list/TaskStatusIndicator';
 import { NEXT_7_DAYS_LABEL } from '@/lib/tasks/due-window';
 import { resolveSuggestionGroupColors } from './suggestion-group-colors';
-import { AttentionIndicators, AttentionLegend } from './AttentionIndicators';
+import { AttentionIndicators } from './AttentionIndicators';
 import { AttentionControls, AttentionSnoozeControl, selectAttentionTasks, type AttentionFilter, type AttentionSort } from './AttentionControls';
 
 interface MobileSuggestionsProps {
@@ -312,7 +312,7 @@ function MobileSuggestionAccordion({
           >
             {description && (
               <div className="border-b border-[var(--border-subtle)] px-4 py-3 text-xs leading-relaxed text-[var(--text-muted)]">
-                {attentionLegend ? <AttentionLegend /> : description}
+                {description}
                 {learnMoreHref && (
                   <a className="ml-2 inline-block font-medium text-[var(--accent-400)] underline-offset-2 active:underline" href={learnMoreHref} aria-label="View planning friction insights">
                     Insights
@@ -322,7 +322,6 @@ function MobileSuggestionAccordion({
                   <AttentionControls
                     tasks={tasks}
                     filter={attentionFilter}
-                    sort={attentionSort}
                     onFilterChange={value => { setAttentionFilter(value); setPageIndex(0); }}
                     onSortChange={value => { setAttentionSort(value); setPageIndex(0); }}
                   />

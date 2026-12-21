@@ -677,8 +677,8 @@ export function createSqliteDailyPlanningPersistence(
         const openTopVisible = `${openTask('t')} AND ${topLevelTask('t')}
           AND ${activeVisibleTask('t')}`;
 
-        const carriedIds = (sqlite.prepare(`
-          SELECT m.task_id AS taskId FROM my_day_items m
+        const carriedRows = sqlite.prepare(`
+          SELECT m.task_id AS taskId, COUNT(*) AS appearanceCount FROM my_day_items m
           INNER JOIN tasks t ON t.id = m.task_id
           WHERE ${openTopVisible}
             AND (t.due_date IS NULL OR substr(t.due_date, 1, 10) <= ?)
@@ -691,9 +691,12 @@ export function createSqliteDailyPlanningPersistence(
             )
           GROUP BY m.task_id HAVING COUNT(*) >= ?
           ORDER BY m.task_id
-        `).all(query.date, query.date, query.date, query.carriedForwardMinimum) as Array<{ taskId: string }>)
-          .map((row) => row.taskId)
-          .filter((taskId) => !excluded.has(taskId));
+        `).all(query.date, query.date, query.date, query.carriedForwardMinimum) as Array<{
+          taskId: string;
+          appearanceCount: number;
+        }>;
+        const carriedCounts = new Map(carriedRows.map((row) => [row.taskId, toCount(row.appearanceCount)]));
+        const carriedIds = carriedRows.map((row) => row.taskId).filter((taskId) => !excluded.has(taskId));
 
         const signalRows = query.frictionEventTypes.length > 0
           ? sqlite.prepare(`
@@ -741,7 +744,10 @@ export function createSqliteDailyPlanningPersistence(
           items,
           suggestions: {
             planningSignals,
-            carriedForward: byIds(carriedIds),
+            carriedForward: byIds(carriedIds).map((task) => ({
+              ...task,
+              myDayAppearanceCount: carriedCounts.get(task.id) ?? 0,
+            })),
             yesterday: listSuggestions(`
               SELECT ${SUGGESTION_COLUMNS} FROM my_day_items m
               INNER JOIN tasks t ON t.id = m.task_id

@@ -319,6 +319,10 @@ export interface MyDaySignalledSuggestionRecord extends MyDaySuggestionRecord {
   planningSignalCount: number;
 }
 
+export interface MyDayCarriedForwardSuggestionRecord extends MyDaySuggestionRecord {
+  myDayAppearanceCount: number;
+}
+
 export interface MyDaySuggestionGroups {
   planningSignals: MyDaySignalledSuggestionRecord[];
   planningNext: MyDaySuggestionRecord[];
@@ -330,7 +334,7 @@ export interface MyDaySuggestionGroups {
   highPriority: MyDaySuggestionRecord[];
   aiRecommended: MyDaySuggestionRecord[];
   recentlyAdded: MyDaySuggestionRecord[];
-  carriedForward: MyDaySuggestionRecord[];
+  carriedForward: MyDayCarriedForwardSuggestionRecord[];
   repeatedlyRescheduled: MyDaySuggestionRecord[];
 }
 

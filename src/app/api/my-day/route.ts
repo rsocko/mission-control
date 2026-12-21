@@ -192,6 +192,7 @@ export async function GET(request: Request) {
     for (const task of suggestionGroups.carriedForward) {
       addAttention(task, `On My Day at least ${CARRIED_FORWARD_MINIMUM} times`, {
         myDayAppearancesAtLeast: CARRIED_FORWARD_MINIMUM,
+        myDayAppearances: task.myDayAppearanceCount,
       });
     }
 

@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 describe('View in Graph collection surfaces', () => {
-  it('reveals only the hovered GitHub list pin action, even when pinned', async () => {
+  it('keeps list counts visible and pins through context and actions menus', async () => {
     const source = { type: 'github-issues', name: 'GitHub', icon: '' };
     const sourceLists = [
       {
@@ -45,7 +45,17 @@ describe('View in Graph collection surfaces', () => {
         groupId: 'home',
         type: 'repo',
       },
+      {
+        id: 'list-empty',
+        sourceId: 'empty',
+        connectorInstanceId: 'github',
+        name: 'Empty list',
+        taskCount: 0,
+        groupId: null,
+        type: 'repo',
+      },
     ];
+    const setListFilter = vi.fn();
     localStorage.setItem(
       PINNED_TASK_SHORTCUTS_STORAGE_KEY,
       JSON.stringify([taskShortcutFromList(source, sourceLists[0])]),
@@ -96,7 +106,7 @@ describe('View in Graph collection surfaces', () => {
         }}
         actions={{
           setSourceFilter: vi.fn(),
-          setListFilter: vi.fn(),
+          setListFilter,
           setListGroupFilter: vi.fn(),
           setTagFilter: vi.fn(),
           setQuickFilter: vi.fn(),
@@ -128,19 +138,32 @@ describe('View in Graph collection surfaces', () => {
       />,
     );
 
-    const firstPin = await screen.findByRole('button', { name: 'Unpin First list' });
-    const secondPin = screen.getByRole('button', { name: 'Pin Second list' });
+    const firstRow = screen.getByRole('button', { name: /^First list/ });
     const firstCount = screen.getByText('4');
+    const emptyRow = screen.getByRole('button', { name: /^Empty list/ });
+    expect(emptyRow).toHaveTextContent('0');
+    expect(screen.queryByRole('button', { name: 'Unpin First list' })).not.toBeInTheDocument();
 
-    expect(firstPin).toHaveClass('opacity-0');
-    expect(secondPin).toHaveClass('opacity-0');
-    expect(firstCount).toHaveClass('opacity-100');
+    fireEvent.mouseEnter(firstRow);
+    fireEvent.focus(firstRow);
+    expect(firstCount).not.toHaveClass('opacity-0');
+    fireEvent.contextMenu(firstRow);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Unpin from task navigation' }));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(PINNED_TASK_SHORTCUTS_STORAGE_KEY) ?? '[]')).toEqual([]));
+    expect(setListFilter).not.toHaveBeenCalled();
 
-    fireEvent.mouseEnter(screen.getByRole('button', { name: /^First list/ }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Actions for Second list' }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Pin to task navigation' }));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(PINNED_TASK_SHORTCUTS_STORAGE_KEY) ?? '[]'))
+      .toEqual([taskShortcutFromList(source, sourceLists[1])]));
+    expect(setListFilter).not.toHaveBeenCalled();
 
-    await waitFor(() => expect(firstPin).toHaveClass('opacity-100'));
-    expect(secondPin).toHaveClass('opacity-0');
-    expect(firstCount).toHaveClass('opacity-0');
+    const actions = screen.getByRole('button', { name: 'Actions for Second list' });
+    fireEvent.keyDown(actions, { key: 'Enter' });
+    expect(await screen.findByRole('menuitem', { name: 'Unpin from task navigation' })).toBeVisible();
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Unpin from task navigation' }), { key: 'Escape' });
+    fireEvent.click(firstRow);
+    expect(setListFilter).toHaveBeenCalledWith('one');
   });
 
   it('links the desktop My Day switcher with explicit date semantics', () => {

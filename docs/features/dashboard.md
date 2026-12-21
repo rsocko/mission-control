@@ -38,7 +38,7 @@ Replace tab-switching between task apps. See everything in one dense, keyboard-d
 
 ### Filtering
 - **Source filter** — Show tasks from a single connector (Microsoft Todo, GitHub, etc.)
-- **List filter** — Drill into a specific source list
+- **List filter** — Drill into a specific source list. Counts remain visible, including zero; right-click a list or use its actions menu to pin or unpin it in task navigation.
 - **Tag filter** — Multi-select tag filtering (AND logic)
 - **Project filter** — Scope to tasks within a hub project
 - **Quick filter** — Shared desktop/mobile smart filters for My Day, Inbox, overdue,

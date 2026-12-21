@@ -1,11 +1,34 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildConnectorSettingsHref,
+  findOwlConnectorId,
   readConnectorSettingsState,
   updateConnectorSettingsHistory,
 } from '@/app/settings/connector-settings-navigation';
 
 describe('connector settings navigation', () => {
+  it('resolves an enabled OWL connector, falls back to paused, and excludes deleted connectors', () => {
+    const connectors = [
+      { id: 'deleted', type: 'document-intelligence', enabled: true, deletedAt: '2026-01-01' },
+      { id: 'paused', type: 'document-intelligence', enabled: false },
+      { id: 'enabled', type: 'document-intelligence', enabled: true },
+      { id: 'other', type: 'other', enabled: true },
+    ];
+    expect(findOwlConnectorId(connectors)).toBe('enabled');
+    expect(findOwlConnectorId(connectors.slice(0, 2))).toBe('paused');
+    expect(findOwlConnectorId([connectors[0], connectors[3]])).toBeNull();
+  });
+
+  it('replaces the type-based OWL link with an instance route and clears it on close', () => {
+    const href = buildConnectorSettingsHref(
+      'https://mission-control.test/settings/connectors?connectorType=document-intelligence&tab=advanced#owl-action-types',
+      'owl-1',
+      'advanced',
+    );
+    expect(href).toBe('/settings/connectors?tab=advanced&connector=owl-1#owl-action-types');
+    expect(buildConnectorSettingsHref(`https://mission-control.test${href}`, null)).toBe('/settings/connectors');
+  });
+
   it('reads connector and validated tab state', () => {
     expect(readConnectorSettingsState('?connector=github-1&tab=notifications')).toEqual({
       connectorId: 'github-1',

@@ -480,7 +480,7 @@ Known types retain their specialized mappings; other types preserve OWL's title
 Type admission does not authorize new source operations: payment checks,
 source-action URL validation, and supported write-back payloads remain guarded.
 Unknown types are imported and initially grouped under **Other** in Docs. In
-Settings > Other > OWL action types, users can give any discovered type a
+Settings > Connectors > OWL > Advanced > OWL action types, users can give any discovered type a
 separate filter or move it back into Other, and customize its display label,
 icon, and color. The shared server-side preferences affect presentation only:
 the original type and source lifecycle are unchanged. Other counts and filters

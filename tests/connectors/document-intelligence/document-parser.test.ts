@@ -6,7 +6,6 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  isTaskAction,
   isSinceMatch,
   mapActionToTask,
   mapMissingStatementToNotification,
@@ -73,21 +72,6 @@ const mockUnmatchedEob: UnmatchedEob = {
   document_url: 'https://paperless.example/documents/101',
   created_at: '2026-07-01T12:00:00Z',
 };
-
-// ─── isTaskAction Tests ──────────────────────────────────────────────────────
-
-describe('isTaskAction', () => {
-  it('returns true for all valid action types', () => {
-    const actionTypes: DocAction['action_type'][] = ['pay', 'respond', 'sign', 'schedule', 'file', 'archive', 'review'];
-    for (const type of actionTypes) {
-      expect(isTaskAction({ ...mockPayAction, action_type: type })).toBe(true);
-    }
-  });
-
-  it('returns false for unknown action types', () => {
-    expect(isTaskAction({ ...mockPayAction, action_type: 'unknown' as DocAction['action_type'] })).toBe(false);
-  });
-});
 
 // ─── isSinceMatch Tests ──────────────────────────────────────────────────────
 

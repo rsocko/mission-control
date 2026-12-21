@@ -77,6 +77,30 @@ describe('Document Actions task detail lifecycle', () => {
     }));
   });
 
+  it.each(['renew', 'future_action', '__proto__', 'toString'])(
+    'renders and filters the OWL-owned %s type',
+    async (actionType) => {
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).startsWith('/api/notifications')) {
+          return new Response(JSON.stringify({ notifications: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({
+          tasks: [
+            tasks[0],
+            { ...tasks[1], title: 'Renew Auto Insurance Policy', metadata: { actionType, actionReady: true } },
+          ],
+        }), { status: 200 });
+      }));
+      render(<DocIntelligencePage />);
+
+      expect(await screen.findByRole('button', { name: /Renew Auto Insurance Policy/ })).toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole('button', { name: new RegExp(actionType) })[0]);
+
+      expect(screen.getByRole('button', { name: /Renew Auto Insurance Policy/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Pay first invoice/ })).not.toBeInTheDocument();
+    },
+  );
+
   it('returns to panel mode after closing an expanded task before opening another', async () => {
     render(<DocIntelligencePage />);
 

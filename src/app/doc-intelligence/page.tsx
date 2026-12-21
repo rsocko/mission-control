@@ -61,7 +61,7 @@ import type {
   TaskFieldUpdate,
 } from '@/components/task-detail/task-detail-types';
 
-type ActionTypeFilter = 'all' | 'pay' | 'respond' | 'file' | 'archive' | 'review' | 'sign' | 'schedule';
+type ActionTypeFilter = string;
 type UrgencyFilter = 'all' | 'critical' | 'high' | 'medium' | 'low';
 
 interface ViewDefinition {
@@ -79,6 +79,17 @@ const ACTION_TYPE_META: Record<string, { label: string; icon: LucideIcon; color:
   sign: { label: 'Sign', icon: FileCheck2, color: 'text-cyan-400' },
   schedule: { label: 'Schedule', icon: CalendarPlus, color: 'text-orange-400' },
 };
+
+function getActionTypeMeta(value: string) {
+  return Object.hasOwn(ACTION_TYPE_META, value)
+    ? ACTION_TYPE_META[value]
+    : { label: value, icon: FileText, color: 'text-[var(--text-muted)]' };
+}
+
+function getActionTypeOptions(counts: Record<string, number>) {
+  return [...new Set([...Object.keys(ACTION_TYPE_META), ...Object.keys(counts)])]
+    .map((value) => ({ value, ...getActionTypeMeta(value) }));
+}
 
 const URGENCY_COLORS: Record<string, string> = {
   critical: 'text-rose-400 bg-rose-400/10 border-rose-400/30',
@@ -336,7 +347,7 @@ export default function DocIntelligencePage() {
     [correspondentCounts],
   );
   const activeFilters = [
-    actionTypeFilter !== 'all' ? ACTION_TYPE_META[actionTypeFilter]?.label : null,
+    actionTypeFilter !== 'all' ? getActionTypeMeta(actionTypeFilter).label : null,
     urgencyFilter !== 'all' ? `${urgencyFilter} urgency` : null,
     correspondentFilter !== 'all' ? correspondentFilter : null,
   ].filter((value): value is string => !!value);
@@ -500,6 +511,7 @@ export default function DocIntelligencePage() {
             onViewChange={changeView}
             actionTypeFilter={actionTypeFilter}
             onActionTypeChange={changeActionType}
+            actionTypeCounts={actionTypeCounts}
             urgencyFilter={urgencyFilter}
             onUrgencyChange={changeUrgency}
             correspondentFilter={correspondentFilter}
@@ -798,7 +810,7 @@ function DocumentFilters({
             icon={<Inbox size={13} />}
             onClick={() => onActionTypeChange('all')}
           />
-          {Object.entries(ACTION_TYPE_META).map(([id, meta]) => {
+          {getActionTypeOptions(actionTypeCounts).map(({ value: id, ...meta }) => {
             const Icon = meta.icon;
             return (
               <FilterRow
@@ -807,7 +819,7 @@ function DocumentFilters({
                 count={actionTypeCounts[id] ?? 0}
                 active={actionTypeFilter === id}
                 icon={<Icon size={13} className={meta.color} />}
-                onClick={() => onActionTypeChange(id as ActionTypeFilter)}
+                onClick={() => onActionTypeChange(id)}
               />
             );
           })}
@@ -906,6 +918,7 @@ function DocumentFilterBuilder({
   onViewChange,
   actionTypeFilter,
   onActionTypeChange,
+  actionTypeCounts,
   urgencyFilter,
   onUrgencyChange,
   correspondentFilter,
@@ -916,6 +929,7 @@ function DocumentFilterBuilder({
   onViewChange: (view: DocumentView) => void;
   actionTypeFilter: ActionTypeFilter;
   onActionTypeChange: (filter: ActionTypeFilter) => void;
+  actionTypeCounts: Record<string, number>;
   urgencyFilter: UrgencyFilter;
   onUrgencyChange: (filter: UrgencyFilter) => void;
   correspondentFilter: string;
@@ -943,9 +957,9 @@ function DocumentFilterBuilder({
     detail?: string;
     selected: boolean;
   }> = category === 'actionType'
-    ? Object.entries(ACTION_TYPE_META).map(([value, meta]) => ({
+    ? getActionTypeOptions(actionTypeCounts).map(({ value, label }) => ({
         value,
-        label: meta.label,
+        label,
         selected: actionTypeFilter === value,
       }))
     : category === 'urgency'
@@ -1087,8 +1101,7 @@ function ActionRow({ task, isSelected, onClick }: { task: DocumentTask; isSelect
   const actionType = metadata.actionType || 'review';
   const urgency = metadata.urgency || 'medium';
   const urgencyPriority = URGENCY_PRIORITY[urgency] ?? { code: '—', label: 'Urgency not set' };
-  const ActionIcon = ACTION_TYPE_META[actionType]?.icon || FileText;
-  const actionColor = ACTION_TYPE_META[actionType]?.color || 'text-[var(--text-muted)]';
+  const { icon: ActionIcon, color: actionColor } = getActionTypeMeta(actionType);
 
   return (
     <button

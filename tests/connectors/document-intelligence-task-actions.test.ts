@@ -153,6 +153,37 @@ describe('OWL task action service', () => {
     })).toBeNull();
   });
 
+  it('completes a future type through the existing guarded lifecycle path', async () => {
+    currentTask.metadata = { actionType: 'future_action', actionReady: true };
+    const result = await performOwlTaskAction('task-1', { action: 'complete' });
+
+    expect(completeTask).toHaveBeenCalledWith('owl-action-1');
+    expect(result.status).toBe('done');
+    expect(writes()).toContainEqual(expect.objectContaining({
+      status: 'done',
+      metadata: expect.objectContaining({ actionType: 'future_action', owlStatus: 'completed' }),
+    }));
+  });
+
+  it('does not authorize payment operations for a future type', async () => {
+    currentTask.metadata = {
+      actionType: 'future_action',
+      sourceActions: [{
+        id: 'check_payment',
+        label: 'Check payment',
+        method: 'POST',
+        url: '/api/action-queue/actions/owl-action-1/check-payment',
+      }],
+    };
+
+    await expect(performOwlTaskAction('task-1', {
+      action: 'source_action',
+      sourceActionId: 'check_payment',
+    })).rejects.toMatchObject({ code: 'SOURCE_ACTION_UNAVAILABLE', status: 409 });
+    expect(executeSourceAction).not.toHaveBeenCalled();
+    expect(applyTaskWrite).not.toHaveBeenCalled();
+  });
+
   it('writes the remote snooze before updating local state', async () => {
     const until = new Date(Date.now() + 86_400_000).toISOString();
 

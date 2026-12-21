@@ -473,6 +473,23 @@ as follows:
 state. A complete OWL pull does not treat absence as deletion, because terminal
 outcomes are represented explicitly by the all-status feed.
 
+OWL owns the open-ended `action_type` vocabulary. MC admits every ready type,
+including future values, rather than applying a connector-side allowlist.
+Known types retain their specialized mappings; other types preserve OWL's title
+(or document title), raw type, source tag, and generic task/triage lifecycle.
+Type admission does not authorize new source operations: payment checks,
+source-action URL validation, and supported write-back payloads remain guarded.
+Unknown types remain visible in All actions, Docs facets and grouping, and retain
+their source type in the correction control; unsupported corrections can be made
+in OWL.
+
+Every task pull reconciles the all-status snapshot even when a sync checkpoint
+is present. Pending triage pulls likewise include older ready records.
+Existing upsert/ingestion deduplication prevents duplicate rows. This backfills
+records excluded by the former type allowlist without resetting checkpoints or
+requiring an explicit full sync. Deploy the updated app and sync worker, then
+allow a normal connector sync; no production reconciliation is run by this change.
+
 Source snooze and classifier/extraction feedback use the task-scoped
 `POST /api/tasks/{taskId}/owl` route. The server resolves both task and connector
 instance, validates the allowlisted payload, writes OWL first, and updates local

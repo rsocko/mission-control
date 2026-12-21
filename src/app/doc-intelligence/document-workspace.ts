@@ -308,12 +308,12 @@ export function countByMetadata(
   tasks: DocumentTask[],
   key: 'actionType' | 'category' | 'urgency' | 'correspondent',
 ): Record<string, number> {
-  const counts: Record<string, number> = {};
+  const counts = new Map<string, number>();
   for (const task of tasks) {
     const value = parseDocumentTaskMetadata(task.metadata)[key];
-    if (typeof value === 'string' && value) counts[value] = (counts[value] ?? 0) + 1;
+    if (typeof value === 'string' && value) counts.set(value, (counts.get(value) ?? 0) + 1);
   }
-  return counts;
+  return Object.fromEntries(counts);
 }
 
 function actionTypeRank(actionType: string | undefined): number {

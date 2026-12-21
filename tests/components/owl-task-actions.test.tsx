@@ -9,6 +9,37 @@ afterEach(() => {
 });
 
 describe('OWL task lifecycle controls', () => {
+  it('displays a future type and saves other corrections without reclassifying it', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      success: true,
+      task: {
+        status: 'todo',
+        metadata: { actionType: 'future_action', urgency: 'low' },
+        updatedAt: '2026-12-21T12:00:00Z',
+        syncStatus: 'synced',
+      },
+    }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <OwlTaskActions
+        taskId="future-1"
+        metadata={{ actionType: 'future_action', urgency: 'high' }}
+        onTaskUpdate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('combobox', { name: 'OWL action type' })).toHaveTextContent('future_action');
+    expect(screen.getByRole('button', { name: 'Save source corrections' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('combobox', { name: 'OWL urgency' }));
+    fireEvent.click(screen.getByRole('option', { name: 'P3 · Low' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save source corrections' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledWith('/api/tasks/future-1/owl', expect.objectContaining({
+      body: JSON.stringify({ action: 'correct', field: 'urgency', value: 'low' }),
+    }));
+  });
+
   it('exposes only OWL-supported statuses with source-specific labels', () => {
     expect(getTaskStatusOptions(
       'document-intelligence',

@@ -1,3 +1,5 @@
+import { OTHER_ACTION_FILTER, actionTypeFilterValue, resolveOwlActionType, type OwlActionTypePreference } from '@/lib/connectors/document-intelligence/action-type-preferences';
+
 export interface DocumentTask {
   id: string;
   title: string;
@@ -13,7 +15,6 @@ export interface DocumentTask {
   updatedAt: string;
   metadata: string | Record<string, unknown> | null;
 }
-
 export interface DocumentTaskMetadata {
   actionReady?: boolean;
   actionType?: string;
@@ -52,6 +53,7 @@ export interface DocumentFilters {
   urgency: string;
   correspondent: string;
   query: string;
+  actionTypePreferences?: OwlActionTypePreference[];
 }
 
 export interface DocumentTaskGroup {
@@ -163,7 +165,11 @@ export function filterDocumentTasks(
     const metadata = parseDocumentTaskMetadata(task.metadata);
     if (metadata.actionReady === false) return false;
     if (!matchesView(task, filters.view, now)) return false;
-    if (filters.actionType !== 'all' && metadata.actionType !== filters.actionType) return false;
+    if (filters.actionType === OTHER_ACTION_FILTER) {
+      if (!metadata.actionType || !resolveOwlActionType(metadata.actionType, filters.actionTypePreferences ?? []).grouped) return false;
+    } else if (filters.actionType !== 'all' && (
+      !metadata.actionType || actionTypeFilterValue(metadata.actionType) !== filters.actionType
+    )) return false;
     if (filters.category !== 'all' && metadata.category !== filters.category) return false;
     if (filters.urgency !== 'all' && metadata.urgency !== filters.urgency) return false;
     if (filters.correspondent !== 'all' && metadata.correspondent !== filters.correspondent) return false;

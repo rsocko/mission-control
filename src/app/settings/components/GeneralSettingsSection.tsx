@@ -19,6 +19,7 @@ import { SyncIconSettingsCard } from './SyncIconSettingsCard';
 import { ToastSettingsCard } from '@/components/settings/ToastSettingsCard';
 import { CompletionSoundSettingsCard } from '@/components/settings/CompletionSoundSettingsCard';
 import { CaptureDestinationSection, InboxListsSection } from './CaptureSettingsSection';
+import { OwlActionTypesSettings } from './OwlActionTypesSettings';
 import { settingsLogger } from '@/lib/client-logger';
 import { toast } from '@/lib/toast';
 import {
@@ -296,6 +297,7 @@ function GeneralSettingsSection() {
         <CaptureDestinationSection />
       </div>
       <InboxListsSection />
+      <OwlActionTypesSettings />
 
       {/* Dopamine Menu settings */}
       <DopamineMenuSettingsCard />

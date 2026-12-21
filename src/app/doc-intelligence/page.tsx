@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   ArrowLeft,
-  Archive,
   CalendarClock,
   CalendarPlus,
   CheckCircle2,
@@ -19,7 +19,6 @@ import {
   Inbox,
   Loader2,
   MessageSquareText,
-  PenLine,
   Plus,
   RefreshCw,
   ShieldAlert,
@@ -42,6 +41,15 @@ import { useHistoryParamSelection } from '@/lib/hooks/useHistoryParamSelection';
 import { useTaskSelection } from '@/lib/hooks/useTaskSelection';
 import { cn } from '@/lib/utils/cn';
 import { formatShortDate } from '@/lib/utils/date-format';
+import { ACTION_COLORS, ACTION_ICONS } from './action-type-visuals';
+import {
+  actionTypeFilterValue,
+  getOwlActionTypeOptions,
+  OTHER_ACTION_FILTER,
+  owlActionTypePreferencesSchema,
+  resolveOwlActionType,
+  type OwlActionTypePreference,
+} from '@/lib/connectors/document-intelligence/action-type-preferences';
 import {
   countByMetadata,
   countDocumentViews,
@@ -70,25 +78,16 @@ interface ViewDefinition {
   icon: LucideIcon;
 }
 
-const ACTION_TYPE_META: Record<string, { label: string; icon: LucideIcon; color: string }> = {
-  pay: { label: 'Pay', icon: CreditCard, color: 'text-green-400' },
-  respond: { label: 'Respond', icon: PenLine, color: 'text-blue-400' },
-  file: { label: 'File', icon: FolderOpen, color: 'text-amber-400' },
-  archive: { label: 'Archive', icon: Archive, color: 'text-slate-400' },
-  review: { label: 'Review', icon: FileText, color: 'text-purple-400' },
-  sign: { label: 'Sign', icon: FileCheck2, color: 'text-cyan-400' },
-  schedule: { label: 'Schedule', icon: CalendarPlus, color: 'text-orange-400' },
-};
-
-function getActionTypeMeta(value: string) {
-  return Object.hasOwn(ACTION_TYPE_META, value)
-    ? ACTION_TYPE_META[value]
-    : { label: value, icon: FileText, color: 'text-[var(--text-muted)]' };
-}
-
-function getActionTypeOptions(counts: Record<string, number>) {
-  return [...new Set([...Object.keys(ACTION_TYPE_META), ...Object.keys(counts)])]
-    .map((value) => ({ value, ...getActionTypeMeta(value) }));
+function getActionTypeOptions(counts: Record<string, number>, preferences: OwlActionTypePreference[]) {
+  const { separate, otherCount, hasOther } = getOwlActionTypeOptions(counts, preferences);
+  return [
+    ...separate.map((entry) => ({
+      value: actionTypeFilterValue(entry.type), label: entry.label,
+      icon: ACTION_ICONS[entry.icon], color: ACTION_COLORS[entry.color],
+      count: Object.hasOwn(counts, entry.type) ? counts[entry.type] : 0,
+    })),
+    ...(hasOther ? [{ value: OTHER_ACTION_FILTER, label: 'Other', icon: FileText, color: ACTION_COLORS.slate, count: otherCount }] : []),
+  ];
 }
 
 const URGENCY_COLORS: Record<string, string> = {
@@ -201,6 +200,7 @@ async function fetchAllReviewAlerts(): Promise<Array<{ id: string; title: string
 
 export default function DocIntelligencePage() {
   const [tasks, setTasks] = useState<DocumentTask[]>([]);
+  const [actionTypePreferences, setActionTypePreferences] = useState<OwlActionTypePreference[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -238,7 +238,7 @@ export default function DocIntelligencePage() {
   }, []);
 
   const loadDocumentData = useCallback(async () => {
-    const [allTasks, alerts] = await Promise.all([
+    const [allTasks, alerts, preferences] = await Promise.all([
       fetchAllTasks<DocumentTask>(
         '/api/tasks?source=document-intelligence&openOnly=true&sortBy=dueDate&sortDirection=asc',
       ),
@@ -246,9 +246,16 @@ export default function DocIntelligencePage() {
         toast.error('OWL review alerts could not be loaded');
         return [];
       }),
+      fetch('/api/settings/owl-action-types').then(async (response) => {
+        if (!response.ok) throw new Error('OWL action type settings could not be loaded');
+        const parsed = owlActionTypePreferencesSchema.safeParse(await response.json());
+        if (!parsed.success) throw new Error('OWL action type settings are invalid');
+        return parsed.data;
+      }),
     ]);
     setTasks(allTasks.filter((task) => parseDocumentTaskMetadata(task.metadata).actionReady !== false));
     setReviewAlerts(alerts);
+    setActionTypePreferences(preferences);
   }, []);
 
   const fetchTasks = useCallback(async (showRefresh = false) => {
@@ -258,8 +265,8 @@ export default function DocIntelligencePage() {
 
     try {
       await loadDocumentData();
-    } catch {
-      setLoadError('OWL document actions could not be loaded. Check the connector and try again.');
+    } catch (error) {
+      setLoadError(error instanceof Error ? `${error.message}. Try again.` : 'OWL document actions could not be loaded. Try again.');
       toast.error('OWL could not load Paperless-ngx document actions');
     } finally {
       setLoading(false);
@@ -315,11 +322,12 @@ export default function DocIntelligencePage() {
   const filteredTasks = useMemo(() => filterDocumentTasks(tasks, {
     view: selectedView,
     actionType: actionTypeFilter,
+    actionTypePreferences,
     category: 'all',
     urgency: urgencyFilter,
     correspondent: correspondentFilter,
     query: searchQuery,
-  }), [tasks, selectedView, actionTypeFilter, urgencyFilter, correspondentFilter, searchQuery]);
+  }), [tasks, selectedView, actionTypeFilter, actionTypePreferences, urgencyFilter, correspondentFilter, searchQuery]);
 
   const sortedTasks = useMemo(
     () => sortDocumentTasks(filteredTasks, sortBy, sortDirection),
@@ -340,6 +348,7 @@ export default function DocIntelligencePage() {
   );
   const viewCounts = useMemo(() => countDocumentViews(tasks), [tasks]);
   const actionTypeCounts = useMemo(() => countByMetadata(tasks, 'actionType'), [tasks]);
+  const actionTypeOptions = useMemo(() => getActionTypeOptions(actionTypeCounts, actionTypePreferences), [actionTypeCounts, actionTypePreferences]);
   const urgencyCounts = useMemo(() => countByMetadata(tasks, 'urgency'), [tasks]);
   const correspondentCounts = useMemo(() => countByMetadata(tasks, 'correspondent'), [tasks]);
   const correspondents = useMemo(
@@ -347,7 +356,7 @@ export default function DocIntelligencePage() {
     [correspondentCounts],
   );
   const activeFilters = [
-    actionTypeFilter !== 'all' ? getActionTypeMeta(actionTypeFilter).label : null,
+    actionTypeFilter !== 'all' ? actionTypeOptions.find((option) => option.value === actionTypeFilter)?.label : null,
     urgencyFilter !== 'all' ? `${urgencyFilter} urgency` : null,
     correspondentFilter !== 'all' ? correspondentFilter : null,
   ].filter((value): value is string => !!value);
@@ -511,7 +520,7 @@ export default function DocIntelligencePage() {
             onViewChange={changeView}
             actionTypeFilter={actionTypeFilter}
             onActionTypeChange={changeActionType}
-            actionTypeCounts={actionTypeCounts}
+            actionTypeOptions={actionTypeOptions}
             urgencyFilter={urgencyFilter}
             onUrgencyChange={changeUrgency}
             correspondentFilter={correspondentFilter}
@@ -569,6 +578,7 @@ export default function DocIntelligencePage() {
             actionTypeFilter={actionTypeFilter}
             onActionTypeChange={changeActionType}
             actionTypeCounts={actionTypeCounts}
+            actionTypeOptions={actionTypeOptions}
             urgencyFilter={urgencyFilter}
             onUrgencyChange={changeUrgency}
             urgencyCounts={urgencyCounts}
@@ -588,6 +598,7 @@ export default function DocIntelligencePage() {
             actionTypeFilter={actionTypeFilter}
             onActionTypeChange={changeActionType}
             actionTypeCounts={actionTypeCounts}
+            actionTypeOptions={actionTypeOptions}
             urgencyFilter={urgencyFilter}
             onUrgencyChange={changeUrgency}
             urgencyCounts={urgencyCounts}
@@ -636,6 +647,7 @@ export default function DocIntelligencePage() {
                   <div className="divide-y divide-[var(--border-subtle)]">
                     {group.tasks.map((task) => (
                       <ActionRow
+                        preferences={actionTypePreferences}
                         key={task.id}
                         task={task}
                         isSelected={task.id === selectedTaskId}
@@ -726,6 +738,7 @@ function DocumentFilters({
   actionTypeFilter,
   onActionTypeChange,
   actionTypeCounts,
+  actionTypeOptions,
   urgencyFilter,
   onUrgencyChange,
   urgencyCounts,
@@ -739,6 +752,7 @@ function DocumentFilters({
   actionTypeFilter: ActionTypeFilter;
   onActionTypeChange: (filter: ActionTypeFilter) => void;
   actionTypeCounts: Record<string, number>;
+  actionTypeOptions: ReturnType<typeof getActionTypeOptions>;
   urgencyFilter: UrgencyFilter;
   onUrgencyChange: (filter: UrgencyFilter) => void;
   urgencyCounts: Record<string, number>;
@@ -810,19 +824,22 @@ function DocumentFilters({
             icon={<Inbox size={13} />}
             onClick={() => onActionTypeChange('all')}
           />
-          {getActionTypeOptions(actionTypeCounts).map(({ value: id, ...meta }) => {
+          {actionTypeOptions.map(({ value: id, ...meta }) => {
             const Icon = meta.icon;
             return (
               <FilterRow
                 key={id}
                 label={meta.label}
-                count={actionTypeCounts[id] ?? 0}
+                count={meta.count}
                 active={actionTypeFilter === id}
                 icon={<Icon size={13} className={meta.color} />}
                 onClick={() => onActionTypeChange(id)}
               />
             );
           })}
+          <Link href="/settings/general#owl-action-types" className="block min-h-10 px-2.5 py-2 text-xs text-[var(--text-secondary)] underline underline-offset-2">
+            Manage action types
+          </Link>
         </div>
       </CollapsibleSection>
 
@@ -918,7 +935,7 @@ function DocumentFilterBuilder({
   onViewChange,
   actionTypeFilter,
   onActionTypeChange,
-  actionTypeCounts,
+  actionTypeOptions,
   urgencyFilter,
   onUrgencyChange,
   correspondentFilter,
@@ -929,7 +946,7 @@ function DocumentFilterBuilder({
   onViewChange: (view: DocumentView) => void;
   actionTypeFilter: ActionTypeFilter;
   onActionTypeChange: (filter: ActionTypeFilter) => void;
-  actionTypeCounts: Record<string, number>;
+  actionTypeOptions: ReturnType<typeof getActionTypeOptions>;
   urgencyFilter: UrgencyFilter;
   onUrgencyChange: (filter: UrgencyFilter) => void;
   correspondentFilter: string;
@@ -957,7 +974,7 @@ function DocumentFilterBuilder({
     detail?: string;
     selected: boolean;
   }> = category === 'actionType'
-    ? getActionTypeOptions(actionTypeCounts).map(({ value, label }) => ({
+    ? actionTypeOptions.map(({ value, label }) => ({
         value,
         label,
         selected: actionTypeFilter === value,
@@ -1096,12 +1113,14 @@ function DocumentFilterBuilder({
   );
 }
 
-function ActionRow({ task, isSelected, onClick }: { task: DocumentTask; isSelected: boolean; onClick: () => void }) {
+function ActionRow({ task, isSelected, onClick, preferences }: { task: DocumentTask; isSelected: boolean; onClick: () => void; preferences: OwlActionTypePreference[] }) {
   const metadata = parseDocumentTaskMetadata(task.metadata);
   const actionType = metadata.actionType || 'review';
   const urgency = metadata.urgency || 'medium';
   const urgencyPriority = URGENCY_PRIORITY[urgency] ?? { code: '—', label: 'Urgency not set' };
-  const { icon: ActionIcon, color: actionColor } = getActionTypeMeta(actionType);
+  const actionMeta = resolveOwlActionType(actionType, preferences);
+  const ActionIcon = ACTION_ICONS[actionMeta.icon];
+  const actionColor = ACTION_COLORS[actionMeta.color];
 
   return (
     <button

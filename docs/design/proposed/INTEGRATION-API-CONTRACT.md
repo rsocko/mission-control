@@ -134,7 +134,7 @@ fewer than 100 rows. For backward compatibility, MC also accepts an envelope
 whose records are named `actions`, `items`, or `results`, with cursor or page
 metadata. Repeating a page is treated as an upstream error.
 
-**MC Mapping:** MC maps only supported actions where `action_ready === true`.
+**MC Mapping:** MC maps all action types where `action_ready === true`.
 For legacy OWL instances that omit readiness fields, MC preserves the prior
 behavior. Explicit `false` is never inferred away from urgency, confidence,
 status, or review state. MC requests `include_not_ready=true` separately and
@@ -146,6 +146,10 @@ date. Action type and category are filters and tie-breakers. PAY, RESPOND, SIGN,
 and SCHEDULE outrank FILE and ARCHIVE only when deadlines tie. This ordering is
 an OWL projection inside MC and does not replace MC's cross-source Do Next
 intelligence.
+
+Unfamiliar types initially share the Docs Other filter. Users can configure
+separate filters, labels, icons, and colors, or move known types into Other.
+These settings are presentation-only and do not alter OWL action identities.
 
 ---
 

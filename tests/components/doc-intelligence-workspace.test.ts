@@ -86,6 +86,23 @@ describe('document workspace semantics', () => {
     expect(counts.overdue).toBe(1);
   });
 
+  it('keeps quick views fixed while future types participate in date-based views', () => {
+    const future = task('future', { actionType: 'future_action', actionReady: true }, {
+      dueDate: '2026-08-23',
+    });
+    const counts = countDocumentViews([future], NOW);
+
+    expect(counts).toEqual({
+      all: 1,
+      payments: 0,
+      'review-sign': 0,
+      responses: 0,
+      filing: 0,
+      'due-soon': 1,
+      overdue: 0,
+    });
+  });
+
   it('combines views, facets, and document-aware search', () => {
     const filtered = filterDocumentTasks(tasks, {
       view: 'review-sign',

@@ -310,21 +310,22 @@ function MobileSuggestionAccordion({
             transition={{ duration: 0.2, ease: [0.25, 0.1, 0.25, 1] }}
             className="overflow-hidden"
           >
-            {description && (
+            {attentionLegend && (
+              <AttentionControls
+                tasks={tasks}
+                filter={attentionFilter}
+                onFilterChange={value => { setAttentionFilter(value); setPageIndex(0); }}
+                onSortChange={value => { setAttentionSort(value); setPageIndex(0); }}
+                insightsHref={learnMoreHref}
+              />
+            )}
+            {description && !attentionLegend && (
               <div className="border-b border-[var(--border-subtle)] px-4 py-3 text-xs leading-relaxed text-[var(--text-muted)]">
                 {description}
                 {learnMoreHref && (
                   <a className="ml-2 inline-block font-medium text-[var(--accent-400)] underline-offset-2 active:underline" href={learnMoreHref} aria-label="View planning friction insights">
                     Insights
                   </a>
-                )}
-                {attentionLegend && (
-                  <AttentionControls
-                    tasks={tasks}
-                    filter={attentionFilter}
-                    onFilterChange={value => { setAttentionFilter(value); setPageIndex(0); }}
-                    onSortChange={value => { setAttentionSort(value); setPageIndex(0); }}
-                  />
                 )}
               </div>
             )}

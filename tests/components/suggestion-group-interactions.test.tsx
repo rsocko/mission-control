@@ -165,11 +165,27 @@ describe('SuggestionGroup task interactions', () => {
   it('keeps keyboard Add separate from opening task detail', () => {
     const { onAdd, onSelect } = renderGroup();
 
+    const add = screen.getByRole('button', { name: 'Add "Suggested task" to My Day' });
+    expect(add).not.toHaveClass('opacity-0');
+    expect(add).not.toHaveClass('group-hover/item:opacity-100');
     fireEvent.keyDown(screen.getByRole('button', { name: 'Add "Suggested task" to My Day' }), { key: 'Enter' });
     fireEvent.click(screen.getByRole('button', { name: 'Add "Suggested task" to My Day' }));
 
     expect(onAdd).toHaveBeenCalledWith('task-1');
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('places Insights in the icon toolbar without a description paragraph', () => {
+    renderGroup({
+      description: 'Planning signals and repeat activity.',
+      learnMoreHref: '/insights#planning-friction',
+      attentionLegend: true,
+    });
+
+    expect(screen.queryByText('Planning signals and repeat activity.')).not.toBeInTheDocument();
+    const toolbar = screen.getByRole('group', { name: 'Needs attention filters' });
+    expect(toolbar).toContainElement(screen.getByRole('link', { name: 'View planning friction insights' }));
+    expect(toolbar).toContainElement(screen.getByRole('button', { name: 'Filter and sort by Signals' }));
   });
 
   it('explains algorithmic groups and links to their report', () => {

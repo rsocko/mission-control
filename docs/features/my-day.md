@@ -101,6 +101,8 @@ Cancelled tasks already associated with the day appear in a separate collapsed s
   days, while reschedules and My Day appearances are lifetime measures. Click
   the selected icon again to restore the complete list. Labels appear on hover;
   the toolbar has no visible labels or counts.
+  The Insights link shares this row; there is no description paragraph above it.
+  Task-row Add controls remain visible without hovering.
 - Snooze an item for one day, one week, a chosen time, or until a new planning
   signal. A new signal also ends a timed snooze early. Select the alarm-clock filter to
   find and restore hidden items. Snoozing only affects Needs Attention, not the

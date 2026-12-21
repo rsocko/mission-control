@@ -156,21 +156,22 @@ export function SuggestionGroup({
             transition={{ duration: 0.2, ease: [0.25, 0.1, 0.25, 1] }}
             className="overflow-hidden"
           >
-            {description && (
+            {attentionLegend && (
+              <AttentionControls
+                tasks={tasks}
+                filter={attentionFilter}
+                onFilterChange={value => { setAttentionFilter(value); setPageIndex(0); }}
+                onSortChange={value => { setAttentionSort(value); setPageIndex(0); }}
+                insightsHref={learnMoreHref}
+              />
+            )}
+            {description && !attentionLegend && (
               <div className="border-b border-[var(--border-subtle)] px-3 py-2 text-xs leading-relaxed text-[var(--text-muted)]">
                 {description}
                 {learnMoreHref && (
                   <a className="ml-2 inline-block font-medium text-[var(--accent-400)] hover:underline" href={learnMoreHref} aria-label="View planning friction insights">
                     Insights
                   </a>
-                )}
-                {attentionLegend && (
-                  <AttentionControls
-                    tasks={tasks}
-                    filter={attentionFilter}
-                    onFilterChange={value => { setAttentionFilter(value); setPageIndex(0); }}
-                    onSortChange={value => { setAttentionSort(value); setPageIndex(0); }}
-                  />
                 )}
               </div>
             )}
@@ -328,7 +329,7 @@ function SuggestionRow({
             type="button"
             whileTap={{ scale: 0.9 }}
             onClick={() => onAdd(task.id)}
-            className="mr-2 text-xs w-5 h-5 flex items-center justify-center bg-[var(--surface-1)] border border-[var(--border)] rounded hover:bg-blue-900/30 hover:border-blue-400 transition-colors flex-shrink-0 opacity-0 group-hover/item:opacity-100 focus:opacity-100"
+            className="mr-2 text-xs w-5 h-5 flex items-center justify-center bg-[var(--surface-1)] border border-[var(--border)] rounded text-[var(--accent-400)] hover:bg-blue-900/30 hover:border-blue-400 transition-colors flex-shrink-0"
             aria-label={`Add "${task.title}" to My Day`}
           >
             <Plus size={10} />

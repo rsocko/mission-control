@@ -408,9 +408,10 @@ function getConfirmationCopy(action: RetentionResolution, count: number) {
 }
 
 /** Expanded detail panel with clickable KPI cards and paginated audit trail */
-function DetailPanel({ entry, auditDetails, connectorCapabilities, pushed, formatDuration, handleRetry, errors, hasErrors, onResolutionRecorded, onOpenDetail }: {
+function DetailPanel({ entry, auditDetails, connectorType, connectorCapabilities, pushed, formatDuration, handleRetry, errors, hasErrors, onResolutionRecorded, onOpenDetail }: {
   entry: SyncLogEntry;
   auditDetails: SyncAuditDetail[];
+  connectorType?: string;
   connectorCapabilities: ConnectorConfig['capabilities'];
   pushed: number;
   formatDuration: (ms: number | null) => string | null;
@@ -814,6 +815,13 @@ function DetailPanel({ entry, auditDetails, connectorCapabilities, pushed, forma
                     ) : detail.reason ? (
                       <span className="text-[var(--text-muted)]"> — {detail.reason}</span>
                     ) : null}
+                    {connectorType === 'document-intelligence'
+                      && detail.taskSourceId
+                      && !detail.taskSourceId.startsWith('local:') && (
+                      <div className="mt-1 break-all text-[var(--text-secondary)]">
+                        OWL action ID: <span className="font-mono">{detail.taskSourceId}</span>
+                      </div>
+                    )}
                   </div>
                   <span className={`${isResolved ? 'text-emerald-400' : config.color} text-xs uppercase tracking-wide flex-shrink-0`}>
                     {isResolved ? 'Resolved' : config.label}
@@ -1583,6 +1591,7 @@ function SyncHistorySection({ connectors }: { connectors: ConnectorConfig[] }) {
                         <DetailPanel
                           entry={entry}
                           auditDetails={auditDetails}
+                          connectorType={connectors.find((connector) => connector.id === entry.connectorId)?.type}
                           connectorCapabilities={connectors.find((connector) => connector.id === entry.connectorId)?.capabilities ?? {}}
                           pushed={pushed}
                           formatDuration={formatDuration}

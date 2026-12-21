@@ -27,6 +27,61 @@ describe('Sync History retained items', () => {
     window.history.replaceState({}, '', '/settings/sync-history');
   });
 
+  it('shows OWL action IDs without labeling local or other connector IDs as OWL actions', async () => {
+    const makeEntry = (connectorId: string, details: object[]) => ({
+      id: `log-${connectorId}`,
+      connectorId,
+      success: true,
+      tasksAdded: details.length,
+      tasksUpdated: 0,
+      tasksRemoved: 0,
+      tasksPushed: 0,
+      localOnlyProtected: 0,
+      notificationsAdded: 0,
+      errors: [],
+      details,
+      syncedAt: '2026-08-03T20:00:00.000Z',
+      durationMs: 120,
+    });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      history: [
+        makeEntry('doc-1', [
+          { action: 'added', taskTitle: 'Invoice', taskSourceId: 'act-123' },
+          { action: 'added', taskTitle: 'Local item', taskSourceId: 'local:123' },
+          { action: 'added', taskTitle: 'Legacy item', taskSourceId: '' },
+        ]),
+        makeEntry('github-1', [
+          { action: 'added', taskTitle: 'Issue', taskSourceId: 'owner/repo:42' },
+        ]),
+      ],
+      hasMore: false,
+    }), { status: 200 }));
+    const connector = {
+      enabled: true,
+      syncMode: 'poll',
+      pollIntervalMinutes: 5,
+      capabilities: { read: true },
+      credentials: {},
+      settings: {},
+      syncedLists: [],
+      createdAt: '',
+      updatedAt: '',
+      deletedAt: null,
+    };
+    render(<SyncHistorySection connectors={[
+      { ...connector, id: 'doc-1', type: 'document-intelligence', name: 'OWL' },
+      { ...connector, id: 'github-1', type: 'github-issues', name: 'GitHub' },
+    ]} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /OWL/i }));
+    fireEvent.click(screen.getByRole('button', { name: /GitHub/i }));
+
+    expect(screen.getByText('act-123')).toBeInTheDocument();
+    expect(screen.getAllByText(/OWL action ID:/)).toHaveLength(1);
+    expect(screen.queryByText('local:123')).not.toBeInTheDocument();
+    expect(screen.queryByText('owner/repo:42')).not.toBeInTheDocument();
+  });
+
   it('loads deep-linked source filters and combines them with result filters', async () => {
     window.history.replaceState({}, '', '/settings/sync-history?source=doc-1');
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({

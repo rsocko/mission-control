@@ -203,6 +203,9 @@ back the PostgreSQL migration drops `sync_log.activity`; SQLite rollback
 requires the repository-standard table rebuild because SQLite cannot safely
 preserve every table invariant with a portable `DROP COLUMN`.
 
+Expanded OWL sync history shows the upstream action ID for task-level details
+when available. Local-only IDs are not presented as OWL action IDs.
+
 The worker defaults to one job at a time. PostgreSQL deployments can increase
 `MC_SYNC_WORKER_CONCURRENCY` for bounded parallel execution across different
 connectors. Connector leases and active-job uniqueness preserve per-connector

@@ -214,12 +214,21 @@ export async function exchangeCodeForTokens(params: {
 // Fully-qualified Graph API scopes for token refresh.
 // Personal accounts (consumers tenant) require the full resource URI prefix
 // on refresh grants — shorthand scopes return opaque tokens instead of JWTs.
-const GRAPH_REFRESH_SCOPES = 'https://graph.microsoft.com/Tasks.ReadWrite https://graph.microsoft.com/Tasks.ReadWrite.Shared https://graph.microsoft.com/User.Read offline_access';
+const GRAPH_REFRESH_SCOPES = {
+  todo: 'https://graph.microsoft.com/Tasks.ReadWrite https://graph.microsoft.com/Tasks.ReadWrite.Shared https://graph.microsoft.com/User.Read offline_access',
+  email: 'https://graph.microsoft.com/Mail.Read https://graph.microsoft.com/User.Read offline_access',
+  calendar: 'https://graph.microsoft.com/Calendars.Read https://graph.microsoft.com/User.Read offline_access',
+};
 
-export async function refreshAccessToken(tokenSet: TokenSet, retries = 2, clientCredentials?: { clientId: string; clientSecret: string }): Promise<TokenSet> {
+export async function refreshAccessToken(tokenSet: TokenSet, retries = 2, clientCredentials?: { clientId: string; clientSecret: string }, connectorType?: string): Promise<TokenSet> {
   const { clientId: resolvedId, clientSecret: resolvedSecret } = resolveClientCredentials(tokenSet.accountType);
   const clientId = clientCredentials?.clientId || resolvedId;
   const clientSecret = clientCredentials?.clientSecret || resolvedSecret;
+  const refreshScopes = connectorType === 'outlook-email'
+    ? GRAPH_REFRESH_SCOPES.email
+    : connectorType === 'outlook-calendar'
+      ? GRAPH_REFRESH_SCOPES.calendar
+      : GRAPH_REFRESH_SCOPES.todo;
 
   const tokenUrl = `${MS_AUTH_BASE}/${tokenSet.tenantId}/oauth2/v2.0/token`;
 
@@ -246,7 +255,7 @@ export async function refreshAccessToken(tokenSet: TokenSet, retries = 2, client
         ...authParams,
         refresh_token: tokenSet.refreshToken,
         grant_type: 'refresh_token',
-        scope: GRAPH_REFRESH_SCOPES,
+        scope: refreshScopes,
       });
 
       const res = await fetch(tokenUrl, {
@@ -289,7 +298,7 @@ export async function refreshAccessToken(tokenSet: TokenSet, retries = 2, client
         accessToken: newToken,
         refreshToken: data.refresh_token || tokenSet.refreshToken,
         expiresAt: Date.now() + (data.expires_in * 1000),
-        scope: GRAPH_REFRESH_SCOPES,
+        scope: refreshScopes,
       };
     } catch (err) {
       if (err instanceof Error && err.message.includes('re-authentication required')) {
@@ -377,7 +386,7 @@ export async function getValidToken(connectorInstanceId: string): Promise<string
           ? { clientId: storedClientId, clientSecret: storedClientSecret || resolveClientCredentials(credsToRefresh.accountType).clientSecret }
           : undefined;
         authLogger.info({ connectorInstanceId, expiresAt: credsToRefresh.expiresAt, now: Date.now() }, 'Refreshing connector token');
-        const refreshed = await refreshAccessToken(credsToRefresh, 2, clientCredentials);
+        const refreshed = await refreshAccessToken(credsToRefresh, 2, clientCredentials, (freshConfig || config).type);
 
         if (!refreshed.accessToken) {
           throw new Error('Token refresh returned empty access token');

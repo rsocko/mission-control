@@ -34,6 +34,8 @@ function renderGroup({
   description,
   learnMoreHref,
   suggestion = task,
+  suggestions,
+  attentionLegend,
 }: {
   onSelect?: (taskId: string) => void;
   onComplete?: () => void;
@@ -41,6 +43,8 @@ function renderGroup({
   description?: string;
   learnMoreHref?: string;
   suggestion?: SuggestionTask;
+  suggestions?: SuggestionTask[];
+  attentionLegend?: boolean;
 } = {}) {
   const actions: TaskContextMenuActions = {
     onComplete,
@@ -58,7 +62,7 @@ function renderGroup({
       <SuggestionGroup
         title="Overdue"
         icon={<History size={12} />}
-        tasks={[suggestion]}
+        tasks={suggestions ?? [suggestion]}
         color="red"
         onAdd={onAdd}
         onComplete={() => onComplete()}
@@ -70,6 +74,7 @@ function renderGroup({
         projects={[]}
         description={description}
         learnMoreHref={learnMoreHref}
+        attentionLegend={attentionLegend}
       />
     </TooltipProvider>,
   );
@@ -79,6 +84,35 @@ function renderGroup({
 }
 
 describe('SuggestionGroup task interactions', () => {
+  it('filters overlapping reasons, sorts across pages, and can reveal snoozed tasks', () => {
+    const suggestions = Array.from({ length: 7 }, (_, index): SuggestionTask => ({
+      ...task,
+      id: `filter-${index}`,
+      title: `Task ${index}`,
+      dueDate: `2026-08-${String(7 - index).padStart(2, '0')}`,
+      attentionIndicators: {
+        planningSignals: index + 1,
+        ...(index % 2 === 0 ? { rescheduled: 10 - index } : {}),
+      },
+      attentionSnooze: index === 6 ? { untilAt: null } : null,
+    }));
+    renderGroup({ suggestions, attentionLegend: true, description: 'Planning signals' });
+    expect(screen.getByText('Task 5')).toBeInTheDocument();
+    expect(screen.queryByText('Task 6')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('combobox', { name: 'Filter needs attention by reason' }));
+    fireEvent.click(screen.getByRole('option', { name: /Moved/ }));
+    expect(screen.getByText('Task 4')).toBeInTheDocument();
+    expect(screen.queryByText('Task 5')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('combobox', { name: 'Sort needs attention' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Due date' }));
+    const rows = screen.getAllByRole('button').filter(button => /^Task [024]/.test(button.textContent ?? ''));
+    expect(rows[0]).toHaveTextContent('Task 4');
+    fireEvent.click(screen.getByRole('combobox', { name: 'Filter needs attention by reason' }));
+    fireEvent.click(screen.getByRole('option', { name: /Snoozed/ }));
+    expect(screen.getByText('Task 6')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore "Task 6" to needs attention' })).toBeInTheDocument();
+  });
+
   it('opens task detail selection from a suggested row', () => {
     const { onSelect } = renderGroup();
 

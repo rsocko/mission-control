@@ -17,13 +17,14 @@ import type { DeliveryMetrics } from '@/lib/stats/insights';
 
 interface Props {
   leadTime: DeliveryMetrics['leadTime'];
+  onOpenTask?: (taskId: string) => void;
 }
 
 function formatDays(value: number | null): string {
   return value === null ? 'No data' : `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} days`;
 }
 
-export function LeadTimeChart({ leadTime }: Props) {
+export function LeadTimeChart({ leadTime, onOpenTask }: Props) {
   const distributionTitleId = useId();
   const trendTitleId = useId();
 
@@ -127,13 +128,22 @@ export function LeadTimeChart({ leadTime }: Props) {
           <ul className="mt-2 grid gap-2 sm:grid-cols-2">
             {leadTime.outliers.map(task => (
               <li key={task.taskId}>
-                <Link
+                {onOpenTask ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenTask(task.taskId)}
+                  className="flex w-full items-center justify-between gap-3 rounded-lg bg-slate-800/60 px-3 py-2 text-left text-xs text-slate-300 hover:bg-slate-800 hover:text-white"
+                >
+                  <span className="truncate">{task.title}</span>
+                  <span className="shrink-0 tabular-nums text-amber-300">{formatDays(task.leadTimeDays)}</span>
+                </button>
+                ) : <Link
                   href={`/?taskId=${encodeURIComponent(task.taskId)}`}
                   className="flex items-center justify-between gap-3 rounded-lg bg-slate-800/60 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800 hover:text-white"
                 >
                   <span className="truncate">{task.title}</span>
                   <span className="shrink-0 tabular-nums text-amber-300">{formatDays(task.leadTimeDays)}</span>
-                </Link>
+                </Link>}
               </li>
             ))}
           </ul>

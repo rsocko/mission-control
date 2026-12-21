@@ -40,10 +40,10 @@
     "note": "Zero normal production web/API SQLite evaluation under PostgreSQL, per plan.md's final target, with only a minimal, audited, fail-closed exception list (throwing before any SQLite import/effect) surviving."
   },
   "counts": {
-    "apiRoutes": 298,
+    "apiRoutes": 299,
     "tierARoutes": 0,
     "tierBRoutes": 2,
-    "cleanRoutes": 296,
+    "cleanRoutes": 297,
     "directTaintSourceRoutes": 0,
     "transitiveOnlyTaintSourceRoutes": 0,
     "directDbNamespaceRoutes": 3,
@@ -201,6 +201,7 @@
     "src/app/api/metrics/route.ts",
     "src/app/api/mobile-dashboard/route.ts",
     "src/app/api/my-day/route.ts",
+    "src/app/api/my-day/suggestions/attention-snooze/route.ts",
     "src/app/api/my-day/suggestions/not-today/route.ts",
     "src/app/api/my-day/sync/route.ts",
     "src/app/api/native/logout/route.ts",
@@ -506,6 +507,7 @@
     "src/app/api/metrics/route.ts",
     "src/app/api/mobile-dashboard/route.ts",
     "src/app/api/my-day/route.ts",
+    "src/app/api/my-day/suggestions/attention-snooze/route.ts",
     "src/app/api/my-day/suggestions/not-today/route.ts",
     "src/app/api/my-day/sync/route.ts",
     "src/app/api/native/logout/route.ts",

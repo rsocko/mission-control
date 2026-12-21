@@ -509,6 +509,7 @@ export function describeAnalyticsRepositoriesContract(
       expect(rows).toEqual([{
         taskId: 'task-1',
         eventType: 'due_date_pushed',
+        occurredAt: '2026-03-10T01:00:00.000Z',
         previousValue: '2026-03-01',
         newValue: '2026-03-06',
         title: 'Plan launch',

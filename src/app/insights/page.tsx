@@ -35,6 +35,11 @@ import {
 } from '@/components/insights/FlowInsightsSection';
 import type { AIObservation } from '@/app/api/insights/observations/route';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { TaskDetailPanel } from '@/components/task-detail/TaskDetailPanel';
+import { MobileSheet } from '@/components/ui/MobileSheet';
+import { useIsMobile } from '@/lib/hooks/useIsMobile';
+import { shouldRefreshMyDayAfterTaskDetailUpdate } from '@/components/today/apply-task-field-update';
+import type { TaskFieldUpdate } from '@/components/task-detail/TaskDetailPanel';
 
 type ReportPeriod = InsightsPeriod | 'custom';
 type PeriodOption = { label: string; value: ReportPeriod };
@@ -100,6 +105,8 @@ export default function InsightsPage() {
 
 function InsightsPageContent() {
   const router = useRouter();
+  const isMobile = useIsMobile(639);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const period = parsePeriod(searchParams.get('period'));
@@ -150,18 +157,19 @@ function InsightsPageContent() {
     section: InsightsSection,
     p: ReportPeriod,
     filters: InsightsRequestFilters,
+    preserveContent = false,
   ) => {
     sectionControllers.current[section]?.abort();
     const controller = new AbortController();
     sectionControllers.current[section] = controller;
     const currentRequest = ++sectionRequestIds.current[section];
     const { signal } = controller;
-    setSectionLoading(current => ({ ...current, [section]: true }));
+    if (!preserveContent) setSectionLoading(current => ({ ...current, [section]: true }));
     setSectionErrors(current => ({ ...current, [section]: null }));
-    if (section === 'summary') setSummary(null);
-    if (section === 'delivery') setDelivery(null);
-    if (section === 'flow') setFlow(null);
-    if (section === 'activity') setActivity(null);
+    if (section === 'summary' && !preserveContent) setSummary(null);
+    if (section === 'delivery' && !preserveContent) setDelivery(null);
+    if (section === 'flow' && !preserveContent) setFlow(null);
+    if (section === 'activity' && !preserveContent) setActivity(null);
     try {
       const query = new URLSearchParams({
         period: String(p),
@@ -358,6 +366,22 @@ function InsightsPageContent() {
     end: customEnd,
   });
 
+  const refreshAfterTaskUpdate = (fields?: TaskFieldUpdate) => {
+    if (!shouldRefreshMyDayAfterTaskDetailUpdate(fields)) return;
+    const common = { start: customStart, end: customEnd, timeZone };
+    void fetchSection('summary', period, common, true);
+    void fetchSection('activity', period, common, true);
+    void fetchSection('delivery', period, { ...common, interval, project: projectFilter, source: sourceFilter }, true);
+    void fetchSection('flow', period, {
+      ...common,
+      project: projectFilter,
+      source: sourceFilter,
+      priority: flowFilters.priority,
+      status: flowFilters.status,
+      staleDays: flowFilters.staleDays,
+    }, true);
+  };
+
   return (
     <div className="h-full overflow-y-auto bg-[#020617] text-slate-100">
       <div className="mx-auto max-w-7xl px-4 py-6 pb-12 sm:px-6">
@@ -480,7 +504,7 @@ function InsightsPageContent() {
             ) : summary ? (
               <PlanningFrictionSection
                 data={summary.planningFriction}
-                onOpenTask={taskId => router.push(`/today?taskId=${encodeURIComponent(taskId)}`)}
+                onOpenTask={setSelectedTaskId}
               />
             ) : null}
 
@@ -578,7 +602,7 @@ function InsightsPageContent() {
                       Median and percentiles avoid relying on a potentially misleading average.
                     </p>
                   </div>
-                  <LeadTimeChart leadTime={delivery.delivery.leadTime} />
+                  <LeadTimeChart leadTime={delivery.delivery.leadTime} onOpenTask={setSelectedTaskId} />
                 </div>
               </div>
             </motion.section>
@@ -660,6 +684,7 @@ function InsightsPageContent() {
                   data={flow.flow}
                   filters={flowFilters}
                   onFilterChange={updateFlowFilter}
+                  onOpenTask={setSelectedTaskId}
                 />
               )}
               </motion.div>
@@ -743,6 +768,30 @@ function InsightsPageContent() {
             ) : null}
           </motion.div>
       </div>
+      {selectedTaskId && !isMobile && (
+        <TaskDetailPanel
+          taskId={selectedTaskId}
+          mode="dialog"
+          portalDialog
+          onClose={() => setSelectedTaskId(null)}
+          onUpdate={refreshAfterTaskUpdate}
+        />
+      )}
+      <MobileSheet
+        isOpen={Boolean(selectedTaskId) && isMobile}
+        onClose={() => setSelectedTaskId(null)}
+        ariaLabel="Task details"
+        height="full"
+      >
+        {selectedTaskId && isMobile && (
+          <TaskDetailPanel
+            taskId={selectedTaskId}
+            mode="mobile"
+            onClose={() => setSelectedTaskId(null)}
+            onUpdate={refreshAfterTaskUpdate}
+          />
+        )}
+      </MobileSheet>
     </div>
   );
 }
@@ -779,6 +828,14 @@ function PlanningFrictionSection({
   data: InsightsSummarySection['planningFriction'];
   onOpenTask: (taskId: string) => void;
 }) {
+  const categories = [
+    { label: 'Missed commitments', count: data.missedCommitments },
+    { label: 'Later due-date moves', count: data.pushesInPeriod },
+    { label: 'Elapsed time blocks', count: data.elapsedBlocks },
+    { label: 'Overdue transitions', count: data.overdueTransitions },
+    { label: 'Snooze extensions', count: data.snoozeExtensions },
+  ];
+  const peak = data.dailySignals.reduce((maximum, point) => Math.max(maximum, point.count), 1);
   return (
     <motion.section
       id="planning-friction"
@@ -808,6 +865,47 @@ function PlanningFrictionSection({
             <FrictionMetric label="Missed commitments" value={data.missedCommitments} />
             <FrictionMetric label="Later moves" value={data.pushesInPeriod} />
             <FrictionMetric label="Days deferred" value={data.totalDaysDeferred} />
+          </div>
+          <div className="mb-5 grid gap-5 lg:grid-cols-2">
+            <div>
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Signal types</h4>
+              <ul className="space-y-2">
+                {categories.map(category => (
+                  <li key={category.label} className="flex justify-between gap-3 text-sm text-slate-300">
+                    <span>{category.label}</span>
+                    <span className="tabular-nums text-amber-400">{category.count}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <figure>
+              <figcaption className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Signals over time
+              </figcaption>
+              <div aria-hidden="true" className="flex h-24 items-end gap-px border-b border-slate-700">
+                {data.dailySignals.map(point => (
+                  <div
+                    key={point.date}
+                    title={`${point.date}: ${point.count} signals`}
+                    className="min-w-0 flex-1 bg-amber-400"
+                    style={{ height: `${point.count / peak * 100}%` }}
+                  />
+                ))}
+              </div>
+              <div aria-hidden="true" className="mt-1 flex justify-between text-xs text-slate-400">
+                <span>{data.dailySignals[0]?.date}</span>
+                <span>{data.dailySignals[data.dailySignals.length - 1]?.date}</span>
+              </div>
+              <table className="sr-only">
+                <caption>Daily planning friction signals</caption>
+                <thead><tr><th>Date</th><th>Signals</th></tr></thead>
+                <tbody>
+                  {data.dailySignals.map(point => (
+                    <tr key={point.date}><td>{point.date}</td><td>{point.count}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </figure>
           </div>
           <div className="grid gap-5 lg:grid-cols-2">
             <div>

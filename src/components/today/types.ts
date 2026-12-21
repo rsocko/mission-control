@@ -97,6 +97,7 @@ export interface SuggestionTask {
   planningSignalCount?: number;
   attentionReasons?: string[];
   attentionIndicators?: PlanningAttentionIndicators;
+  attentionSnooze?: { untilAt: string | null } | null;
   connectorType: string;
   connectorInstanceId: string;
   sourceId?: string | null;

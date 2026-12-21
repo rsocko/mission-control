@@ -87,6 +87,7 @@ Move beyond "how many tasks did I complete?" to understand behavioral patterns. 
 - Insights show top tasks, lists, and tags; title keyword extraction is intentionally deferred because it adds noisy derived data without a clear action
 - Three or more pushes in a reporting period can produce a deterministic AI observation with the strongest current list or tag pattern
 - No push notification is generated. The My Day suggestion is the actionable surface; Insights is the reflective surface.
+- Planning Friction shows a daily signal trend and a breakdown by signal type for the selected period. Selecting an affected task opens its details without leaving Insights.
 
 ## Related
 

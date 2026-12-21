@@ -274,6 +274,13 @@
       "when": 1793289600000,
       "tag": "0038_dedupe_triage_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797802800000,
+      "tag": "0039_attention_snoozes",
+      "breakpoints": true
     }
   ]
 }

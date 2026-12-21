@@ -125,6 +125,7 @@ export interface AnalyticsMyDayPlanningEvent {
 export interface AnalyticsPlanningFrictionEvent {
   taskId: string;
   eventType: string;
+  occurredAt: AnalyticsInstant;
   previousValue: string | null;
   newValue: string | null;
   title: string;

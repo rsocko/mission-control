@@ -98,6 +98,7 @@ const dailyPlanning = {
     }),
   },
   myDay: {
+    listAttentionSnoozes: async () => [],
     dayView: async () => ({
       items: [{
         id: 'md-1',

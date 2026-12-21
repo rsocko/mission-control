@@ -304,7 +304,7 @@ describe('MobileSuggestions pagination', () => {
     expect(screen.getByText('Due date: oldest first')).toBeTruthy();
   });
 
-  it('shows compact attention indicators, a legend, and an Insights link', () => {
+  it('shows attention indicators and an icon toolbar with Insights, without a description', () => {
     render(
       <MobileSuggestions
         suggestions={replanningGroups()}
@@ -329,5 +329,9 @@ describe('MobileSuggestions pagination', () => {
     expect(screen.queryByText(/Tasks with recent planning friction/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Repeatedly Rescheduled|Carried Forward|May Need Replanning/ })).toBeNull();
     expect(screen.getByRole('link', { name: 'View planning friction insights' })).toHaveAttribute('href', '/insights#planning-friction');
+    expect(screen.getByRole('group', { name: 'Needs attention filters' }))
+      .toContainElement(screen.getByRole('link', { name: 'View planning friction insights' }));
+    expect(screen.queryByText('Planning signals and repeat activity.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add "Overdue task 1" to My Day' })).toBeVisible();
   });
 });

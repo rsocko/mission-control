@@ -46,11 +46,13 @@ export function AttentionControls({
   filter,
   onFilterChange,
   onSortChange,
+  insightsHref,
 }: {
   tasks: SuggestionTask[];
   filter: AttentionFilter;
   onFilterChange: (value: AttentionFilter) => void;
   onSortChange: (value: AttentionSort) => void;
+  insightsHref?: string;
 }) {
   useEffect(() => {
     const now = Date.now();
@@ -100,6 +102,12 @@ export function AttentionControls({
         className={`inline-flex size-7 shrink-0 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)] ${filter === 'snoozed' ? 'text-[var(--accent-400)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}>
         <AlarmClock size={16} aria-hidden="true" />
       </button>
+      {insightsHref && (
+        <a href={insightsHref} aria-label="View planning friction insights"
+          className="ml-auto shrink-0 text-xs font-medium text-[var(--accent-400)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)]">
+          Insights
+        </a>
+      )}
     </div>
   );
 }

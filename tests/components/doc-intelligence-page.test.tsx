@@ -98,6 +98,8 @@ describe('Document Actions task detail lifecycle', () => {
       render(<DocIntelligencePage />);
 
       expect(await screen.findByRole('button', { name: /Renew Auto Insurance Policy/ })).toBeInTheDocument();
+      expect(screen.getAllByRole('link', { name: 'Manage action types' })[0])
+        .toHaveAttribute('href', '/settings/connectors?connectorType=document-intelligence&tab=advanced#owl-action-types');
       const typeFilters = screen.getAllByRole('button', { name: 'Other 2' });
       expect(typeFilters.length).toBeGreaterThan(0);
       expect(screen.getAllByRole('button', { name: 'All types 3' }).length).toBeGreaterThan(0);

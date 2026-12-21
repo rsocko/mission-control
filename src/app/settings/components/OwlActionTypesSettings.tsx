@@ -94,10 +94,12 @@ export function OwlActionTypesSettings() {
 
   const fieldClass = 'min-h-10 min-w-0 rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-2 text-sm text-[var(--text-primary)]';
   return (
-    <details ref={detailsRef} id="owl-action-types" onToggle={(event) => setOpen(event.currentTarget.open)} className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-5">
-      <summary className="min-h-10 cursor-pointer text-sm font-medium text-[var(--text-primary)]">OWL action types</summary>
+    <details ref={detailsRef} id="owl-action-types" onToggle={(event) => setOpen(event.currentTarget.open)} className="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-5">
+      <summary className="min-h-10 cursor-pointer text-sm font-medium text-[var(--text-primary)]">
+        <h3 className="inline text-sm font-semibold">OWL action types</h3>
+      </summary>
       <p className="mt-1 text-xs text-[var(--text-tertiary)]">
-        Choose how OWL types appear in Docs. New types start in Other; moving a type or changing its appearance never changes OWL.
+        Choose how OWL types appear in Docs. New types start in Other; moving a type or changing its appearance never changes OWL. These settings are shared across OWL connectors.
       </p>
       {loading && <p role="status" className="mt-3 text-sm">Loading action types...</p>}
       {!loading && entries.length > 0 && (

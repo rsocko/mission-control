@@ -15,7 +15,7 @@ describe('OWL action type settings', () => {
   }
 
   it('opens the settings when reached from the Docs link', async () => {
-    window.history.replaceState(null, '', '/settings/general#owl-action-types');
+    window.history.replaceState(null, '', '/settings/connectors?connector=owl-1&tab=advanced#owl-action-types');
     const scrollIntoView = vi.fn();
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) =>
       new Response(String(input).startsWith('/api/tasks') ? JSON.stringify({ tasks: [] }) : '[]')));

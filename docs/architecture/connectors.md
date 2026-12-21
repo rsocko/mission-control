@@ -479,9 +479,14 @@ Known types retain their specialized mappings; other types preserve OWL's title
 (or document title), raw type, source tag, and generic task/triage lifecycle.
 Type admission does not authorize new source operations: payment checks,
 source-action URL validation, and supported write-back payloads remain guarded.
-Unknown types remain visible in All actions, Docs facets and grouping, and retain
-their source type in the correction control; unsupported corrections can be made
-in OWL.
+Unknown types are imported and initially grouped under **Other** in Docs. In
+Settings > Other > OWL action types, users can give any discovered type a
+separate filter or move it back into Other, and customize its display label,
+icon, and color. The shared server-side preferences affect presentation only:
+the original type and source lifecycle are unchanged. Other counts and filters
+combine the types assigned to it; Quick Views retain their fixed semantics.
+The correction control retains the original source type; unsupported source
+corrections can be made in OWL.
 
 Every task pull reconciles the all-status snapshot even when a sync checkpoint
 is present. Pending triage pulls likewise include older ready records.

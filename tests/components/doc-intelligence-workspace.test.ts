@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getOwlActionTypeOptions, type OwlActionTypePreference } from '@/lib/connectors/document-intelligence/action-type-preferences';
 import {
   countDocumentViews,
   countByMetadata,
@@ -47,6 +48,28 @@ const tasks = [
 ];
 
 describe('document workspace semantics', () => {
+  it('combines unknown and user-grouped known types under Other and allows reversal', () => {
+    const rows = [
+      task('pay', { actionType: 'pay' }),
+      task('renew', { actionType: 'renew' }),
+      task('share', { actionType: 'share' }),
+    ];
+    const grouped: OwlActionTypePreference[] = [
+      { type: 'pay', label: 'Payments', icon: 'payment', color: 'blue', grouped: true },
+      { type: 'renew', label: 'Renewals', icon: 'calendar', color: 'green', grouped: false },
+    ];
+    const filters = { view: 'all' as const, actionType: 'other', category: 'all', urgency: 'all', correspondent: 'all', query: '', actionTypePreferences: grouped };
+    const options = getOwlActionTypeOptions(countByMetadata(rows, 'actionType'), grouped);
+    expect(options.otherCount).toBe(2);
+    expect(options.separate).toContainEqual(expect.objectContaining({ type: 'renew', label: 'Renewals' }));
+    expect(options.separate.some((entry) => entry.type === 'pay')).toBe(false);
+    expect(filterDocumentTasks(rows, filters, NOW).map((item) => item.id)).toEqual(['pay', 'share']);
+    expect(filterDocumentTasks(rows, { ...filters, actionType: 'type:renew' }, NOW).map((item) => item.id)).toEqual(['renew']);
+    const restored = [{ ...grouped[0], grouped: false }, grouped[1]];
+    expect(getOwlActionTypeOptions(countByMetadata(rows, 'actionType'), restored).otherCount).toBe(1);
+    expect(filterDocumentTasks(rows, { ...filters, actionTypePreferences: restored }, NOW).map((item) => item.id)).toEqual(['share']);
+  });
+
   it('includes future action types in All actions, search, facets, and grouping', () => {
     const future = task('future', { actionType: 'future_action', actionReady: true }, {
       title: 'Renew Auto Insurance Policy',
@@ -54,7 +77,7 @@ describe('document workspace semantics', () => {
     const untrusted = task('untrusted', { actionType: 'future_action', actionReady: false });
     const filters = {
       view: 'all' as const,
-      actionType: 'future_action',
+      actionType: 'other',
       category: 'all',
       urgency: 'all',
       correspondent: 'all',
@@ -141,7 +164,7 @@ describe('document workspace semantics', () => {
     });
     expect(filterDocumentTasks(apiTasks, {
       view: 'all',
-      actionType: 'pay',
+      actionType: 'type:pay',
       category: 'all',
       urgency: 'all',
       correspondent: 'all',

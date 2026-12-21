@@ -70,6 +70,7 @@ describe('Document Actions task detail lifecycle', () => {
     localStorage.clear();
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url === '/api/settings/owl-action-types') return new Response('[]');
       if (url.startsWith('/api/notifications')) {
         return new Response(JSON.stringify({ notifications: [] }), { status: 200 });
       }
@@ -81,6 +82,7 @@ describe('Document Actions task detail lifecycle', () => {
     'renders and filters the OWL-owned %s type',
     async (actionType) => {
       vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === '/api/settings/owl-action-types') return new Response('[]');
         if (String(input).startsWith('/api/notifications')) {
           return new Response(JSON.stringify({ notifications: [] }), { status: 200 });
         }
@@ -96,7 +98,7 @@ describe('Document Actions task detail lifecycle', () => {
       render(<DocIntelligencePage />);
 
       expect(await screen.findByRole('button', { name: /Renew Auto Insurance Policy/ })).toBeInTheDocument();
-      const typeFilters = screen.getAllByRole('button', { name: `${actionType} 2` });
+      const typeFilters = screen.getAllByRole('button', { name: 'Other 2' });
       expect(typeFilters.length).toBeGreaterThan(0);
       expect(screen.getAllByRole('button', { name: 'All types 3' }).length).toBeGreaterThan(0);
       expect(screen.getAllByRole('button', { name: 'All actions 3' }).length).toBeGreaterThan(0);
@@ -108,7 +110,7 @@ describe('Document Actions task detail lifecycle', () => {
       expect(screen.getByRole('button', { name: /Renew Home Insurance Policy/ })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Pay first invoice/ })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Untrusted Policy/ })).not.toBeInTheDocument();
-      expect(screen.getAllByRole('button', { name: `${actionType} 2` }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('button', { name: 'Other 2' }).length).toBeGreaterThan(0);
       fireEvent.click(screen.getAllByRole('button', { name: 'Payments 1' })[0]);
       expect(screen.queryByRole('button', { name: /Renew Auto Insurance Policy/ })).not.toBeInTheDocument();
       expect(screen.getByText('No actions match this view')).toBeInTheDocument();
@@ -116,6 +118,31 @@ describe('Document Actions task detail lifecycle', () => {
       expect(screen.getByRole('button', { name: /Renew Auto Insurance Policy/ })).toBeInTheDocument();
     },
   );
+
+  it('applies saved labels and grouping in the sidebar without changing source types', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/settings/owl-action-types') return new Response(JSON.stringify([
+        { type: 'pay', label: 'Payments', icon: 'payment', color: 'blue', grouped: true },
+        { type: 'renew', label: 'Renewals', icon: 'calendar', color: 'green', grouped: false },
+      ]));
+      if (url.startsWith('/api/notifications')) return new Response(JSON.stringify({ notifications: [] }));
+      return new Response(JSON.stringify({ tasks: [
+        tasks[0],
+        { ...tasks[1], title: 'Renew insurance', metadata: { actionType: 'renew', actionReady: true } },
+        { ...tasks[1], id: 'share', title: 'Share document', metadata: { actionType: 'share', actionReady: true } },
+      ] }));
+    }));
+    render(<DocIntelligencePage />);
+    expect(await screen.findByRole('button', { name: /Renew insurance/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Renewals 1' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Other 2' }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Payments 1' })).toBeInTheDocument(); // Quick View is independent.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Other 2' })[0]);
+    expect(screen.getByRole('button', { name: /Pay first invoice/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Share document/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Renew insurance/ })).not.toBeInTheDocument();
+  });
 
   it('returns to panel mode after closing an expanded task before opening another', async () => {
     render(<DocIntelligencePage />);
@@ -139,6 +166,7 @@ describe('Document Actions task detail lifecycle', () => {
   it('loads every task and review-notification page', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url === '/api/settings/owl-action-types') return new Response('[]');
       if (url.startsWith('/api/notifications')) {
         const cursor = new URL(url, 'http://localhost').searchParams.get('cursor');
         return new Response(JSON.stringify(cursor
@@ -189,6 +217,7 @@ describe('Document Actions task detail lifecycle', () => {
       title: `Document action ${index + 1}`,
     }));
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === '/api/settings/owl-action-types') return new Response('[]');
       if (String(input).startsWith('/api/notifications')) {
         return new Response(JSON.stringify({ notifications: [], hasMore: false }), { status: 200 });
       }
@@ -212,6 +241,7 @@ describe('Document Actions task detail lifecycle', () => {
     let taskRequestCount = 0;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url === '/api/settings/owl-action-types') return new Response('[]');
       if (url === '/api/connectors') {
         return new Response(JSON.stringify({
           connectors: [
@@ -252,6 +282,7 @@ describe('Document Actions task detail lifecycle', () => {
   it('keeps existing actions visible and explains a failed OWL sync', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url === '/api/settings/owl-action-types') return new Response('[]');
       if (url === '/api/connectors') {
         return new Response(JSON.stringify({
           connectors: [{ id: 'owl-1', type: 'document-intelligence', enabled: true }],
@@ -285,6 +316,7 @@ describe('Document Actions task detail lifecycle', () => {
 
   it('does not render tasks explicitly marked as non-ready', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === '/api/settings/owl-action-types') return new Response('[]');
       if (String(input).startsWith('/api/notifications')) {
         return new Response(JSON.stringify({ notifications: [], hasMore: false }), { status: 200 });
       }

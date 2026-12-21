@@ -12,7 +12,7 @@ import {
   mapActionToReviewNotification,
   isActionReady,
   isActionAwaitingReview,
-  isTaskAction,
+  mapActionToTriageItem,
   isSinceMatch,
   resolveActionCta,
   resolveReviewUrl,
@@ -467,13 +467,21 @@ describe('mapUnmatchedEobToNotification', () => {
 
 // ─── Utility functions ─────────────────────────────────────────────────────
 
-describe('isTaskAction', () => {
-  it('returns true for all task action types', () => {
-    const taskTypes: DocAction['action_type'][] = ['pay', 'respond', 'sign', 'schedule', 'file', 'archive', 'review'];
-    for (const t of taskTypes) {
-      expect(isTaskAction(makeAction({ action_type: t }))).toBe(true);
-    }
-  });
+describe('OWL-owned action types', () => {
+  it.each(['task', 'renew', 'dispute', 'share', 'future_action'])(
+    'preserves %s with generic task and triage mappings',
+    (actionType) => {
+      const action = makeAction({ action_type: actionType });
+      const task = mapActionToTask(action, CONNECTOR_TYPE, CONNECTOR_ID);
+      const triage = mapActionToTriageItem(action, CONNECTOR_TYPE, CONNECTOR_ID);
+
+      expect(task.title).toBe(action.document_title);
+      expect(task.metadata.actionType).toBe(actionType);
+      expect(task.tags).toContainEqual(expect.objectContaining({ slug: actionType }));
+      expect(triage.rawMetadata.actionType).toBe(actionType);
+      expect(triage.aiSuggestedActions?.[0].actionType).toBe('complete_action');
+    },
+  );
 });
 
 describe('isSinceMatch', () => {

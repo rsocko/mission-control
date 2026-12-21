@@ -77,6 +77,46 @@ describe('Document Actions task detail lifecycle', () => {
     }));
   });
 
+  it.each(['renew', 'future_action', '__proto__', 'toString'])(
+    'renders and filters the OWL-owned %s type',
+    async (actionType) => {
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).startsWith('/api/notifications')) {
+          return new Response(JSON.stringify({ notifications: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({
+          tasks: [
+            tasks[0],
+            { ...tasks[1], title: 'Renew Auto Insurance Policy', metadata: { actionType, actionReady: true } },
+            { ...tasks[1], id: 'task-3', title: 'Renew Home Insurance Policy', metadata: { actionType, actionReady: true } },
+            { ...tasks[1], id: 'task-untrusted', title: 'Untrusted Policy', metadata: { actionType, actionReady: false } },
+          ],
+        }), { status: 200 });
+      }));
+      render(<DocIntelligencePage />);
+
+      expect(await screen.findByRole('button', { name: /Renew Auto Insurance Policy/ })).toBeInTheDocument();
+      const typeFilters = screen.getAllByRole('button', { name: `${actionType} 2` });
+      expect(typeFilters.length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('button', { name: 'All types 3' }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('button', { name: 'All actions 3' }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('button', { name: 'Payments 1' }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('button', { name: 'Archive 0' }).length).toBeGreaterThan(0);
+      fireEvent.click(typeFilters[0]);
+
+      expect(screen.getByRole('button', { name: /Renew Auto Insurance Policy/ })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Renew Home Insurance Policy/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Pay first invoice/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Untrusted Policy/ })).not.toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: `${actionType} 2` }).length).toBeGreaterThan(0);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Payments 1' })[0]);
+      expect(screen.queryByRole('button', { name: /Renew Auto Insurance Policy/ })).not.toBeInTheDocument();
+      expect(screen.getByText('No actions match this view')).toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole('button', { name: 'All actions 3' })[0]);
+      expect(screen.getByRole('button', { name: /Renew Auto Insurance Policy/ })).toBeInTheDocument();
+    },
+  );
+
   it('returns to panel mode after closing an expanded task before opening another', async () => {
     render(<DocIntelligencePage />);
 

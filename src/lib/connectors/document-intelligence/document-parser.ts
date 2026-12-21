@@ -10,7 +10,8 @@ export interface DocAction {
   document_id: number;
   document_title: string;
   title?: string | null;
-  action_type: 'pay' | 'respond' | 'file' | 'archive' | 'review' | 'sign' | 'schedule';
+  /** OWL owns the vocabulary; new types must not require an MC release. */
+  action_type: string;
   category?: string | null;
   urgency: 'critical' | 'high' | 'medium' | 'low';
   confidence?: number | null;
@@ -135,20 +136,6 @@ export interface UnmatchedEob {
   patient_responsibility: number;
   document_url?: string;
   created_at?: string;
-}
-
-const TASK_ACTION_TYPES = new Set<DocAction['action_type']>([
-  'pay',
-  'respond',
-  'sign',
-  'schedule',
-  'file',
-  'archive',
-  'review',
-]);
-
-export function isTaskAction(action: DocAction): boolean {
-  return TASK_ACTION_TYPES.has(action.action_type);
 }
 
 /**

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   countDocumentViews,
+  countByMetadata,
   filterDocumentTasks,
   groupDocumentTasks,
   parseDocumentTaskMetadata,
@@ -46,6 +47,35 @@ const tasks = [
 ];
 
 describe('document workspace semantics', () => {
+  it('includes future action types in All actions, search, facets, and grouping', () => {
+    const future = task('future', { actionType: 'future_action', actionReady: true }, {
+      title: 'Renew Auto Insurance Policy',
+    });
+    const untrusted = task('untrusted', { actionType: 'future_action', actionReady: false });
+    const filters = {
+      view: 'all' as const,
+      actionType: 'future_action',
+      category: 'all',
+      urgency: 'all',
+      correspondent: 'all',
+      query: 'insurance',
+    };
+
+    expect(filterDocumentTasks([future, untrusted], filters, NOW)).toEqual([future]);
+    expect(countDocumentViews([future], NOW).all).toBe(1);
+    expect(groupDocumentTasks([future], 'actionType', NOW)).toContainEqual(
+      expect.objectContaining({ tasks: [future] }),
+    );
+  });
+
+  it('counts arbitrary source type names without inherited object properties', () => {
+    expect(countByMetadata([
+      task('one', { actionType: '__proto__' }),
+      task('two', { actionType: 'toString' }),
+      task('three', { actionType: '__proto__' }),
+    ], 'actionType')).toEqual(JSON.parse('{"__proto__":2,"toString":1}'));
+  });
+
   it('treats curated views as projections over the action queue', () => {
     const counts = countDocumentViews(tasks, NOW);
 
@@ -54,6 +84,23 @@ describe('document workspace semantics', () => {
     expect(counts['review-sign']).toBe(2);
     expect(counts['due-soon']).toBe(1);
     expect(counts.overdue).toBe(1);
+  });
+
+  it('keeps quick views fixed while future types participate in date-based views', () => {
+    const future = task('future', { actionType: 'future_action', actionReady: true }, {
+      dueDate: '2026-08-23',
+    });
+    const counts = countDocumentViews([future], NOW);
+
+    expect(counts).toEqual({
+      all: 1,
+      payments: 0,
+      'review-sign': 0,
+      responses: 0,
+      filing: 0,
+      'due-soon': 1,
+      overdue: 0,
+    });
   });
 
   it('combines views, facets, and document-aware search', () => {

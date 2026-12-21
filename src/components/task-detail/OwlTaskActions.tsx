@@ -341,6 +341,9 @@ export function OwlTaskActions({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
+                {metadata.actionType && !ACTION_TYPES.some(([value]) => value === metadata.actionType) && (
+                  <SelectItem value={metadata.actionType}>{metadata.actionType}</SelectItem>
+                )}
                 {ACTION_TYPES.map(([value, label]) => (
                   <SelectItem key={value} value={value}>{label}</SelectItem>
                 ))}

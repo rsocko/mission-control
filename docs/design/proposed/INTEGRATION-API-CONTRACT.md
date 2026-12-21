@@ -82,7 +82,7 @@ Fetch document-derived actions that MC maps to TaskItems.
 | `limit` | `number` | No | MC requests pages of 100 |
 | `offset` | `number` | No | Zero-based offset; MC advances it by the returned row count |
 | `updated_since` | ISO 8601 timestamp | No | Inclusive source-update filter supported by OWL |
-| `include_not_ready` | `boolean` | No | Defaults to `false`. MC uses `true` only when fetching Needs Review notifications. |
+| `include_not_ready` | `boolean` | No | Defaults to `false`. MC uses `true` for task snapshot reconciliation (to withdraw untrusted tasks) and Needs Review notifications. |
 
 **Response:** `200 OK`
 
@@ -92,7 +92,7 @@ interface DocAction {
   document_id: number;
   document_title: string;
   title?: string | null; // User-correctable action title; does not rename the document
-  action_type: 'pay' | 'respond' | 'file' | 'archive' | 'review' | 'sign' | 'schedule';
+  action_type: string;              // OWL-owned, open-ended vocabulary; all ready types flow to MC
   category?: string | null;
   urgency: 'critical' | 'high' | 'medium' | 'low';
   due_date?: string | null;        // ISO 8601 date string
@@ -583,7 +583,7 @@ When breaking changes are required:
 |------------|-----------|--------|
 | Adding new fields to response | No | MC ignores unknown fields |
 | Adding new optional query params | No | Backwards compatible |
-| Adding new `action_type` values | No | MC filters via `TASK_ACTION_TYPES` Set |
+| Adding new `action_type` values | No | MC preserves every ready type, with generic rendering/mapping for unknown values; new source operations still require explicit support |
 | Removing or renaming fields | **Yes** | Requires version bump |
 | Changing field types | **Yes** | Requires version bump |
 | Changing URL paths | **Yes** | Requires version bump |

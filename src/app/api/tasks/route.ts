@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { listTaskDelegationSummaries } from '@/lib/external-agents/task-delegation';
 import { getOrInitializeConnector } from '@/lib/connectors/runtime';
 import { logWriteThrough } from '@/lib/sync/write-through-log';
@@ -754,22 +754,24 @@ export async function POST(request: Request) {
     }
 
     if (shouldWriteThrough) {
-      void writeThroughCreate({
-        id: committedTask.id,
-        createdFromSourceId: committedTask.sourceId,
-        expectedTaskVersion: committedTask.updatedAt,
-        title: committedTask.title,
-        description: description as string | undefined,
-        priority: resolvedPriority,
-        dueDate: dueDate as string | undefined,
-        sourceListId: committedTask.sourceListId ?? undefined,
-        connectorInstanceId: committedTask.connectorInstanceId,
-        metadata,
-        tagNames: createResult.sourceTagNames,
-        promotionIdentity,
-        subtasks: createdSubtasks,
-      }).catch((error) => {
-        logger.error({ err: error, taskId: id }, 'Write-through task creation failed unexpectedly');
+      after(async () => {
+        await writeThroughCreate({
+          id: committedTask.id,
+          createdFromSourceId: committedTask.sourceId,
+          expectedTaskVersion: committedTask.updatedAt,
+          title: committedTask.title,
+          description: description as string | undefined,
+          priority: resolvedPriority,
+          dueDate: dueDate as string | undefined,
+          sourceListId: committedTask.sourceListId ?? undefined,
+          connectorInstanceId: committedTask.connectorInstanceId,
+          metadata,
+          tagNames: createResult.sourceTagNames,
+          promotionIdentity,
+          subtasks: createdSubtasks,
+        }).catch((error) => {
+          logger.error({ err: error, taskId: id }, 'Write-through task creation failed unexpectedly');
+        });
       });
     } else if (promotionIdentity) {
       try {
@@ -793,11 +795,13 @@ export async function POST(request: Request) {
       }
     }
 
-    try {
-      await evaluateRulesForTasks([id]);
-    } catch (error) {
-      logger.error({ err: error, taskId: id }, 'Project auto-include evaluation failed after task creation');
-    }
+    after(async () => {
+      try {
+        await evaluateRulesForTasks([id]);
+      } catch (error) {
+        logger.error({ err: error, taskId: id }, 'Project auto-include evaluation failed after task creation');
+      }
+    });
 
     if (sourceNotification) {
       const existingRelatedTasks = Array.isArray(sourceNotification.metadata.relatedTasks)

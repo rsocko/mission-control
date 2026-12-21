@@ -77,6 +77,13 @@ happened. Press **Add** to retry them: each item keeps its creation ID, so a los
 response does not create another copy. A failure to add a saved task to My Day
 is reported separately and does not requeue the task for creation.
 
+Task creation acknowledges the local save before starting provider write-through
+and project auto-include evaluation. These run independently after the response,
+so a Microsoft To Do sync holding a project-rule lock does not keep Quick Add
+in **Saving...**. Remote tasks remain pending for the sync worker until their
+provider write succeeds; automatic project membership may appear shortly after
+the save. Explicit project assignments are saved with the task.
+
 ## View context
 
 The global bar inherits useful defaults from the active view. For example, tasks created from My Day are added to My Day, and list-filtered views use the active list unless the destination is changed.

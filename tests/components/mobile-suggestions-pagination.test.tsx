@@ -89,10 +89,12 @@ describe('MobileSuggestions pagination', () => {
       onSelectTask={vi.fn()} completingIds={new Set()} initialExpanded />);
     fireEvent.click(screen.getByRole('button', { name: 'Needs Attention (2)' }));
     expect(screen.getByText('Overdue task 2')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Filter needs attention by reason'), { target: { value: 'moved' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Filter needs attention by reason' }));
+    fireEvent.click(screen.getByRole('option', { name: /Moved/ }));
     expect(screen.getByText('Overdue task 1')).toBeInTheDocument();
     expect(screen.queryByText('Overdue task 2')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Filter needs attention by reason'), { target: { value: 'snoozed' } });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Filter needs attention by reason' }));
+    fireEvent.click(screen.getByRole('option', { name: /Snoozed/ }));
     expect(screen.getByRole('button', { name: 'Restore "Overdue task 3" to needs attention' })).toBeInTheDocument();
   });
 

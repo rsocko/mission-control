@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { fetchAllTasks } from '@/lib/tasks/fetch-all';
 import { parseDocumentTaskMetadata, type DocumentTask } from '@/app/doc-intelligence/document-workspace';
 import { ACTION_COLORS, ACTION_ICONS } from '@/app/doc-intelligence/action-type-visuals';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   KNOWN_OWL_ACTION_TYPES,
   OWL_ACTION_COLORS,
@@ -117,25 +118,30 @@ export function OwlActionTypesSettings() {
                   </label>
                   <label className="flex min-w-0 flex-col gap-1 text-xs text-[var(--text-secondary)]">
                     Icon
-                    <select className={fieldClass} aria-label={`Icon for ${entry.type}`} value={entry.icon}
-                      onChange={(event) => update(entry.type, { icon: event.target.value as OwlActionTypePreference['icon'] })}>
-                      {OWL_ACTION_ICONS.map((icon) => <option key={icon} value={icon}>{icon}</option>)}
-                    </select>
+                    <Select value={entry.icon} disabled={saving}
+                      onValueChange={(icon) => update(entry.type, { icon: icon as OwlActionTypePreference['icon'] })}>
+                      <SelectTrigger className={fieldClass} aria-label={`Icon for ${entry.type}`}><SelectValue /></SelectTrigger>
+                      <SelectContent>{OWL_ACTION_ICONS.map((icon) => <SelectItem key={icon} value={icon}>{icon}</SelectItem>)}</SelectContent>
+                    </Select>
                   </label>
                   <label className="flex min-w-0 flex-col gap-1 text-xs text-[var(--text-secondary)]">
                     Color
-                    <select className={fieldClass} aria-label={`Color for ${entry.type}`} value={entry.color}
-                      onChange={(event) => update(entry.type, { color: event.target.value as OwlActionTypePreference['color'] })}>
-                      {OWL_ACTION_COLORS.map((color) => <option key={color} value={color}>{color}</option>)}
-                    </select>
+                    <Select value={entry.color} disabled={saving}
+                      onValueChange={(color) => update(entry.type, { color: color as OwlActionTypePreference['color'] })}>
+                      <SelectTrigger className={fieldClass} aria-label={`Color for ${entry.type}`}><SelectValue /></SelectTrigger>
+                      <SelectContent>{OWL_ACTION_COLORS.map((color) => <SelectItem key={color} value={color}>{color}</SelectItem>)}</SelectContent>
+                    </Select>
                   </label>
                   <label className="flex min-w-0 flex-col gap-1 text-xs text-[var(--text-secondary)]">
                     Docs filter
-                    <select className={fieldClass} aria-label={`Docs filter for ${entry.type}`} value={entry.grouped ? 'other' : 'separate'}
-                      onChange={(event) => update(entry.type, { grouped: event.target.value === 'other' })}>
-                      <option value="other">Other</option>
-                      <option value="separate">Separate filter</option>
-                    </select>
+                    <Select value={entry.grouped ? 'other' : 'separate'} disabled={saving}
+                      onValueChange={(value) => update(entry.type, { grouped: value === 'other' })}>
+                      <SelectTrigger className={fieldClass} aria-label={`Docs filter for ${entry.type}`}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="other">Other</SelectItem>
+                        <SelectItem value="separate">Separate filter</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </label>
                 </div>
               </div>

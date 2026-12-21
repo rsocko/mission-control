@@ -9,6 +9,11 @@ afterEach(() => {
 });
 
 describe('OWL action type settings', () => {
+  async function choose(label: string, option: string) {
+    fireEvent.keyDown(screen.getByRole('combobox', { name: label }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: option }));
+  }
+
   it('opens the settings when reached from the Docs link', async () => {
     window.history.replaceState(null, '', '/settings/general#owl-action-types');
     const scrollIntoView = vi.fn();
@@ -40,12 +45,12 @@ describe('OWL action type settings', () => {
     fireEvent.click(screen.getByText('OWL action types'));
 
     expect(await screen.findByLabelText('Label for renew')).toHaveValue('Renew');
-    expect(screen.getByLabelText('Docs filter for renew')).toHaveValue('other');
+    expect(screen.getByLabelText('Docs filter for renew')).toHaveTextContent('Other');
     fireEvent.change(screen.getByLabelText('Label for renew'), { target: { value: 'Renewals' } });
-    fireEvent.change(screen.getByLabelText('Color for renew'), { target: { value: 'blue' } });
-    fireEvent.change(screen.getByLabelText('Icon for renew'), { target: { value: 'calendar' } });
-    fireEvent.change(screen.getByLabelText('Docs filter for renew'), { target: { value: 'separate' } });
-    fireEvent.change(screen.getByLabelText('Docs filter for pay'), { target: { value: 'other' } });
+    await choose('Color for renew', 'blue');
+    await choose('Icon for renew', 'calendar');
+    await choose('Docs filter for renew', 'Separate filter');
+    await choose('Docs filter for pay', 'Other');
     fireEvent.click(screen.getByRole('button', { name: 'Save action types' }));
     expect(await screen.findByText('OWL action type settings saved.')).toBeInTheDocument();
     expect(saved).toContainEqual({ type: 'renew', label: 'Renewals', color: 'blue', icon: 'calendar', grouped: false });
@@ -55,9 +60,9 @@ describe('OWL action type settings', () => {
     render(<OwlActionTypesSettings />);
     fireEvent.click(screen.getByText('OWL action types'));
     expect(await screen.findByLabelText('Label for renew')).toHaveValue('Renewals');
-    expect(screen.getByLabelText('Docs filter for renew')).toHaveValue('separate');
-    expect(screen.getByLabelText('Docs filter for pay')).toHaveValue('other');
-    fireEvent.change(screen.getByLabelText('Docs filter for pay'), { target: { value: 'separate' } });
+    expect(screen.getByLabelText('Docs filter for renew')).toHaveTextContent('Separate filter');
+    expect(screen.getByLabelText('Docs filter for pay')).toHaveTextContent('Other');
+    await choose('Docs filter for pay', 'Separate filter');
     fireEvent.click(screen.getByRole('button', { name: 'Save action types' }));
     await waitFor(() => expect(saved).toContainEqual(expect.objectContaining({ type: 'pay', grouped: false })));
   });

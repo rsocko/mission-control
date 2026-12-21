@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { AlarmClock, CalendarDays, History, RotateCcw } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { requestTaskRefresh } from '@/lib/tasks/task-refresh-events';
 import {
@@ -8,12 +9,11 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from '@/components/ui/select';
 import type { SuggestionTask } from './types';
 
 export type AttentionFilter = 'all' | 'signals' | 'moved' | 'myDay' | 'snoozed';
-export type AttentionSort = 'signals' | 'moved' | 'due';
+export type AttentionSort = 'signals' | 'moved' | 'myDay' | 'due';
 
 export function selectAttentionTasks(
   tasks: SuggestionTask[],
@@ -34,7 +34,9 @@ export function selectAttentionTasks(
       ? (indicatorsB?.planningSignals ?? 0) - (indicatorsA?.planningSignals ?? 0)
       : sort === 'moved'
         ? (indicatorsB?.rescheduled ?? 0) - (indicatorsA?.rescheduled ?? 0)
-        : (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999');
+        : sort === 'myDay'
+          ? (indicatorsB?.myDayAppearances ?? 0) - (indicatorsA?.myDayAppearances ?? 0)
+          : (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999');
     return comparison || a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
   });
 }
@@ -42,13 +44,11 @@ export function selectAttentionTasks(
 export function AttentionControls({
   tasks,
   filter,
-  sort,
   onFilterChange,
   onSortChange,
 }: {
   tasks: SuggestionTask[];
   filter: AttentionFilter;
-  sort: AttentionSort;
   onFilterChange: (value: AttentionFilter) => void;
   onSortChange: (value: AttentionSort) => void;
 }) {
@@ -76,36 +76,44 @@ export function AttentionControls({
     return () => window.clearTimeout(timer);
   }, [tasks]);
 
+  const reasonButtons = [
+    { filter: 'signals' as const, sort: 'signals' as const, label: 'Signals', count: counts.signals, Icon: History },
+    { filter: 'moved' as const, sort: 'moved' as const, label: 'Moved', count: counts.moved, Icon: RotateCcw },
+    { filter: 'myDay' as const, sort: 'myDay' as const, label: 'My Day', count: counts.myDay, Icon: CalendarDays },
+  ];
+
   return (
-    <div className="flex flex-wrap gap-2 border-b border-[var(--border-subtle)] px-3 py-2 text-xs">
-      <label className="flex min-w-0 flex-1 flex-col gap-1 text-[var(--text-secondary)]">
-        Reason
-        <Select value={filter} onValueChange={value => onFilterChange(value as AttentionFilter)}>
-          <SelectTrigger aria-label="Filter needs attention by reason" className="w-full text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All ({counts.all})</SelectItem>
-            <SelectItem value="signals">Signals ({counts.signals})</SelectItem>
-            <SelectItem value="moved">Moved ({counts.moved})</SelectItem>
-            <SelectItem value="myDay">My Day ({counts.myDay})</SelectItem>
-            <SelectItem value="snoozed">Snoozed ({counts.snoozed})</SelectItem>
-          </SelectContent>
-        </Select>
-      </label>
-      <label className="flex min-w-0 flex-1 flex-col gap-1 text-[var(--text-secondary)]">
-        Sort
-        <Select value={sort} onValueChange={value => onSortChange(value as AttentionSort)}>
-          <SelectTrigger aria-label="Sort needs attention" className="w-full text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="signals">Most signals</SelectItem>
-            <SelectItem value="moved">Most moved</SelectItem>
-            <SelectItem value="due">Due date</SelectItem>
-          </SelectContent>
-        </Select>
-      </label>
+    <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] px-3 py-2 text-xs">
+      <button type="button" aria-label={`Show all attention reasons (${counts.all})`}
+        aria-pressed={filter === 'all'}
+        onClick={() => { onFilterChange('all'); onSortChange('signals'); }}
+        className={`inline-flex min-h-11 items-center rounded-md px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)] ${filter === 'all' ? 'bg-[var(--surface-2)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:bg-[var(--surface-2)]'}`}>
+        All <span className="ml-1 tabular-nums">{counts.all}</span>
+      </button>
+      {reasonButtons.map(({ filter: reason, sort, label, count, Icon }) => (
+        <button key={reason} type="button"
+          aria-label={`Filter and sort by ${label} (${count})`}
+          aria-pressed={filter === reason}
+          title={`Filter to ${label.toLowerCase()} and sort by most ${label === 'My Day' ? 'appearances' : label.toLowerCase()}`}
+          onClick={() => {
+            const selected = filter === reason;
+            onFilterChange(selected ? 'all' : reason);
+            onSortChange(selected ? 'signals' : sort);
+          }}
+          className={`inline-flex min-h-11 items-center gap-1 rounded-md px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)] ${filter === reason ? 'bg-[var(--surface-2)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:bg-[var(--surface-2)]'}`}>
+          <Icon size={14} aria-hidden="true" />
+          <span>{label}</span>
+          <span className="tabular-nums">{count}</span>
+        </button>
+      ))}
+      <button type="button" aria-label={`Show snoozed suggestions (${counts.snoozed})`}
+        aria-pressed={filter === 'snoozed'}
+        onClick={() => onFilterChange(filter === 'snoozed' ? 'all' : 'snoozed')}
+        className={`inline-flex min-h-11 items-center gap-1 rounded-md px-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)] ${filter === 'snoozed' ? 'bg-[var(--surface-2)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:bg-[var(--surface-2)]'}`}>
+        <AlarmClock size={14} aria-hidden="true" />
+        <span>Snoozed</span>
+        <span className="tabular-nums">{counts.snoozed}</span>
+      </button>
       <p className="w-full text-[var(--text-secondary)]">
         Snoozes end early when a new planning signal is recorded.
       </p>
@@ -171,9 +179,10 @@ export function AttentionSnoozeControl({ task }: { task: SuggestionTask }) {
           aria-label={`Snooze "${task.title}"`}
           title="A new planning signal ends the snooze early."
           disabled={busy}
-          className="max-w-24 text-xs"
+          hideChevron
+          className="size-11 min-w-11 justify-center p-0"
         >
-          <SelectValue placeholder="Snooze" />
+          <AlarmClock size={16} aria-hidden="true" />
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="day">1 day</SelectItem>

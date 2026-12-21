@@ -476,6 +476,7 @@ export function describeDailyPlanningPersistenceContract(
         'friction-overdue', 'friction-today', 'friction-undated',
       ]);
       expect(view.suggestions.carriedForward.map((task) => task.id)).toEqual(['friction-undated']);
+      expect(view.suggestions.carriedForward[0].myDayAppearanceCount).toBe(3);
       expect(view.suggestions.repeatedlyRescheduled.map((task) => task.id)).toEqual(['friction-undated']);
 
       const limited = await persistence.myDay.dayView({
@@ -486,6 +487,7 @@ export function describeDailyPlanningPersistenceContract(
         'friction-overdue', 'friction-today', 'friction-undated',
       ]);
       expect(limited.suggestions.carriedForward.map((task) => task.id)).toEqual(['friction-undated']);
+      expect(limited.suggestions.carriedForward[0].myDayAppearanceCount).toBe(3);
       expect(limited.suggestions.repeatedlyRescheduled.map((task) => task.id))
         .toEqual(['friction-undated']);
 

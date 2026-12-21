@@ -384,7 +384,7 @@ describe('GET /api/my-day suggestions', () => {
       suggestions: { needsAttention: Array<{
         id: string;
         attentionReasons: string[];
-        attentionIndicators: { planningSignals?: number; rescheduled?: number; myDayAppearancesAtLeast?: number };
+        attentionIndicators: { planningSignals?: number; rescheduled?: number; myDayAppearancesAtLeast?: number; myDayAppearances?: number };
       }> };
     };
     const matches = body.suggestions.needsAttention.filter(({ id }) => id === 'attention-overlap');
@@ -398,6 +398,7 @@ describe('GET /api/my-day suggestions', () => {
       planningSignals: 1,
       rescheduled: 3,
       myDayAppearancesAtLeast: 3,
+      myDayAppearances: 3,
     });
     expect(body.suggestions.needsAttention.map(({ id }) => id))
       .not.toContain('attention-future');

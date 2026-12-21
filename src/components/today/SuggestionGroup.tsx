@@ -15,7 +15,7 @@ import { ConnectorIcon } from './SortableTaskRow';
 import { TaskBlockedBadge, TaskStatusIndicator } from '@/components/task-list/TaskStatusIndicator';
 import { canEditTaskField, taskFieldBlockedReason } from '@/lib/tasks/client-edit-policy';
 import type { SourceList, SuggestionTask } from './types';
-import { AttentionIndicators, AttentionLegend } from './AttentionIndicators';
+import { AttentionIndicators } from './AttentionIndicators';
 import { AttentionControls, AttentionSnoozeControl, selectAttentionTasks, type AttentionFilter, type AttentionSort } from './AttentionControls';
 
 const PAGE_SIZE = 5;
@@ -158,7 +158,7 @@ export function SuggestionGroup({
           >
             {description && (
               <div className="border-b border-[var(--border-subtle)] px-3 py-2 text-xs leading-relaxed text-[var(--text-muted)]">
-                {attentionLegend ? <AttentionLegend /> : description}
+                {description}
                 {learnMoreHref && (
                   <a className="ml-2 inline-block font-medium text-[var(--accent-400)] hover:underline" href={learnMoreHref} aria-label="View planning friction insights">
                     Insights
@@ -168,7 +168,6 @@ export function SuggestionGroup({
                   <AttentionControls
                     tasks={tasks}
                     filter={attentionFilter}
-                    sort={attentionSort}
                     onFilterChange={value => { setAttentionFilter(value); setPageIndex(0); }}
                     onSortChange={value => { setAttentionSort(value); setPageIndex(0); }}
                   />

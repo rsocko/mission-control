@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TaskDetailPanel } from '@/components/task-detail/TaskDetailPanel';
+import DecisionPanel from '@/components/triage/DecisionPanel';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { toInboxTaskItem } from '@/lib/inbox/items';
 import { formatTaskDetailUpdatedAt } from '@/lib/utils/task-detail-date';
 import { toast } from '@/lib/toast';
 import { editableTaskPolicy, makeTaskEditPolicy } from '../fixtures/task-edit-policy';
@@ -137,6 +139,38 @@ afterEach(() => {
 });
 
 describe('TaskDetailPanel redesigned presentations', () => {
+  it('loads the full task notes in the Inbox decision panel', async () => {
+    const fetchMock = vi.fn((input: string | URL | Request) => {
+      const url = String(input);
+      if (url === '/api/tasks/task-1') return json({ task });
+      if (url === '/api/triage/content-types') return json({ contentTypes: [] });
+      return json({});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const item = toInboxTaskItem({
+      id: task.id,
+      sourceId: task.sourceId,
+      connectorType: task.connectorType,
+      connectorInstanceId: task.connectorInstanceId,
+      title: task.title,
+      status: task.status,
+      priority: 'high',
+      createdAt: task.createdAt,
+      updatedAt: task.updatedAt,
+      hasDescription: true,
+    });
+
+    render(
+      <TooltipProvider>
+        <DecisionPanel selectedItem={item} onAction={vi.fn()} busyAction={null} embedsEnabled={false} />
+      </TooltipProvider>,
+    );
+
+    expect(await screen.findByText('Detailed notes')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith('/api/tasks/task-1');
+    expect(screen.getByRole('button', { name: /keep task/i })).toBeInTheDocument();
+  });
+
   it('releases a move that was reserved but never dispatched', async () => {
     let pending = true;
     const fetchMock = vi.fn((input: string | URL | Request) => {

@@ -1989,7 +1989,7 @@ export function createPostgresConnectorExecutionRepositories(
               [connectorId],
             )).map((row) => row.sourceId)
           : [];
-        const linkedSources = options.includeLinkedSources
+        const linkedSources = options.includeLinkedSources || options.includeDocumentIntelligenceLinkedSources
           ? await query<{
               id: string;
               taskId: string;
@@ -2015,9 +2015,9 @@ export function createPostgresConnectorExecutionRepositories(
                 LEFT JOIN external_entities AS entity
                   ON entity.id = association.external_entity_id
                 WHERE linked.connector_instance_id = $1
-                  AND linked.connector_type = 'github-issues'
+                  AND linked.connector_type = $2
               `,
-              [connectorId],
+              [connectorId, options.includeDocumentIntelligenceLinkedSources ? 'document-intelligence' : 'github-issues'],
             )
           : [];
         return {

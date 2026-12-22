@@ -213,6 +213,7 @@ export interface TaskPullPersistence {
   loadSnapshot(connectorId: string, options?: {
     includeArchivedRecurringDuplicates?: boolean;
     includeLinkedSources?: boolean;
+    includeDocumentIntelligenceLinkedSources?: boolean;
   }): Promise<PullSnapshot>;
   updateLinkedSourceLocator(id: string, sourceId: string): Promise<void>;
   updateTaskSourceId(taskId: string, sourceId: string): Promise<boolean>;

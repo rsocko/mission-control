@@ -252,6 +252,7 @@ export async function upsertTasks(
   // ─── PRE-FETCH: Load all existing tasks for this connector in one query ───
   const snapshot = await pullPersistence.loadSnapshot(connectorId, {
     includeLinkedSources: connector.type === 'github-issues' && Boolean(identityRuntime),
+    includeDocumentIntelligenceLinkedSources: connector.type === 'document-intelligence',
   });
   const existingTaskRows = snapshot.tasks;
 
@@ -261,7 +262,7 @@ export async function upsertTasks(
     existingBySourceId.set(row.sourceId, row);
     existingById.set(row.id, row);
   }
-  const githubLinkedSourceRows = snapshot.linkedSources;
+  const githubLinkedSourceRows = connector.type === 'github-issues' ? snapshot.linkedSources : [];
   const githubLinkedSourceBySourceId = new Map(
     githubLinkedSourceRows.map((row) => [row.sourceId, row]),
   );
@@ -986,6 +987,82 @@ export async function upsertTasks(
     throw error;
   }
 
+  const superseded = connector.getSupersededTaskSourceIds?.() ?? [];
+  const supersededLinkedSources = new Map(
+    snapshot.linkedSources.map((linked) => [linked.sourceId, linked]),
+  );
+  const blockedSupersededSources: string[] = [];
+  for (const { sourceId, supersededBy } of superseded) {
+    const linked = supersededLinkedSources.get(sourceId);
+    if (linked) {
+      audit.push({
+        action: 'protected',
+        taskId: linked.taskId,
+        taskTitle: 'Superseded OWL linked source',
+        taskSourceId: sourceId,
+        reason: 'Superseded OWL action is a secondary source; manual reconciliation is required',
+      });
+      blockedSupersededSources.push(sourceId);
+      continue;
+    }
+
+    const existing = existingBySourceId.get(sourceId);
+    if (!existing) continue;
+    if (existing.syncStatus === 'pushing' || existing.syncStatus === SOURCE_RECURRENCE_PENDING) {
+      blockedSupersededSources.push(sourceId);
+      continue;
+    }
+    const metadata = parseTaskMetadata(existing.metadata);
+    const hasPendingEdits = ['pending_push', 'push_error', 'push_failed', 'conflict'].includes(existing.syncStatus);
+    const conflict = metadata.owlSupersessionConflict ?? (hasPendingEdits ? {
+      status: existing.status,
+      statusReason: existing.statusReason,
+      syncStatus: existing.syncStatus,
+      updatedAt: existing.updatedAt,
+    } : undefined);
+    const updatedMetadata = {
+      ...metadata,
+      owlSupersededByActionId: supersededBy,
+      sourceActions: [],
+      ...(conflict ? { owlSupersessionConflict: conflict } : {}),
+    };
+    if (
+      existing.status === 'cancelled'
+      && metadata.owlSupersededByActionId === supersededBy
+      && Array.isArray(metadata.sourceActions)
+      && metadata.sourceActions.length === 0
+      && (!hasPendingEdits || existing.syncStatus === 'conflict')
+    ) continue;
+    const applied = await pullPersistence.applyRemoteUpdate({
+      taskId: existing.id,
+      expectedSyncStatus: existing.syncStatus,
+      expectedUpdatedAt: existing.updatedAt,
+      values: {
+        status: 'cancelled',
+        statusReason: existing.statusReason || 'duplicate',
+        syncStatus: hasPendingEdits ? 'conflict' : existing.syncStatus,
+        metadata: updatedMetadata,
+        updatedAt: now,
+      },
+    });
+    if (!applied) {
+      blockedSupersededSources.push(sourceId);
+      continue;
+    }
+    const indexed = { ...existing, status: 'cancelled', updatedAt: now };
+    await indexTasksForSearchBatch([indexed]);
+    updated++;
+    audit.push({
+      action: hasPendingEdits ? 'protected' : 'conflict_resolved',
+      taskId: existing.id,
+      taskTitle: existing.title,
+      taskSourceId: sourceId,
+      reason: hasPendingEdits
+        ? 'Superseded OWL action cancelled; pending local edits retained as a conflict'
+        : 'Superseded OWL action cancelled',
+    });
+  }
+
   // ─── DELETION DETECTION ─────────────────────────────────────────
   const explicitDeletedSourceIds = new Set(connector.getDeletedTaskSourceIds?.() ?? []);
   if (explicitDeletedSourceIds.size > 0) {
@@ -1007,6 +1084,12 @@ export async function upsertTasks(
     );
     removed += explicitDeletionResult.removed;
     localOnlyProtected += explicitDeletionResult.protected;
+  }
+
+  if (blockedSupersededSources.length > 0) {
+    throw new Error(
+      `${blockedSupersededSources.length} superseded OWL action(s) require manual or concurrent-write reconciliation`,
+    );
   }
 
   // Only run deletion detection during full syncs. During incremental syncs,

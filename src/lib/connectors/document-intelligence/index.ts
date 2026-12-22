@@ -112,6 +112,7 @@ export class DocumentIntelligenceConnector implements IConnector {
   };
   private client: DocClient | null = null;
   private deletedTaskSourceIds = new Set<string>();
+  private supersededTasks = new Map<string, string>();
 
   async initialize(config: ConnectorConfig): Promise<void> {
     this.config = config;
@@ -171,6 +172,7 @@ export class DocumentIntelligenceConnector implements IConnector {
     // The shared checkpoint is deliberately ignored for snapshot reconciliation.
     void since;
     this.deletedTaskSourceIds.clear();
+    this.supersededTasks.clear();
     if (!this.settings.modules.actionQueue) {
       yield [];
       return;
@@ -181,13 +183,15 @@ export class DocumentIntelligenceConnector implements IConnector {
       { includeNotReady: true },
     );
     for (const action of actions) {
-      if (!isActionReady(action)) {
+      if (action.superseded_by_action_id != null) {
+        this.supersededTasks.set(action.id, String(action.superseded_by_action_id));
+      } else if (!isActionReady(action)) {
         this.deletedTaskSourceIds.add(action.id);
       }
     }
 
     yield actions
-      .filter((action) => isActionReady(action))
+      .filter((action) => action.superseded_by_action_id == null && isActionReady(action))
       // Reconcile the snapshot even on incremental pulls: old records may have
       // been excluded by an earlier MC policy. Upserts deduplicate unchanged rows.
       .map((action) => mapActionToTask(action, this.type, this.id, this.settings.baseUrl));
@@ -195,6 +199,10 @@ export class DocumentIntelligenceConnector implements IConnector {
 
   getDeletedTaskSourceIds(): readonly string[] {
     return [...this.deletedTaskSourceIds];
+  }
+
+  getSupersededTaskSourceIds(): readonly { sourceId: string; supersededBy: string }[] {
+    return [...this.supersededTasks].map(([sourceId, supersededBy]) => ({ sourceId, supersededBy }));
   }
 
   async fetchNotifications(since?: Date): Promise<InboundNotification[]> {

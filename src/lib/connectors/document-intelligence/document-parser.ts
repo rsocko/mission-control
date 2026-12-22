@@ -28,6 +28,7 @@ export interface DocAction {
   } | null;
   extracted_data?: Record<string, unknown> | null;
   action_ready?: boolean;
+  superseded_by_action_id?: string | number | null;
   review_state?: 'ready' | 'needs_review' | 'resolved_no_action' | string | null;
   action_url?: string | null;
   needs_review_url?: string | null;
@@ -143,12 +144,14 @@ export interface UnmatchedEob {
  * identify a legacy response and preserve the pre-readiness behavior.
  */
 export function isActionReady(action: DocAction): boolean {
+  if (action.superseded_by_action_id != null) return false;
   if (typeof action.action_ready === 'boolean') return action.action_ready;
   return true;
 }
 
 export function isActionAwaitingReview(action: DocAction): boolean {
-  return !isActionReady(action)
+  return action.superseded_by_action_id == null
+    && !isActionReady(action)
     && action.review_state === 'needs_review'
     && action.status !== 'completed'
     && action.status !== 'done'
@@ -385,6 +388,7 @@ export function resolveReviewUrl(
 }
 
 export function resolveSourceActions(action: DocAction): DocSourceAction[] {
+  if (action.superseded_by_action_id != null) return [];
   if (!Array.isArray(action.source_actions)) return [];
   return action.source_actions.filter((sourceAction): sourceAction is DocSourceAction => (
     !!sourceAction

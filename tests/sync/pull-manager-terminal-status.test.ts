@@ -15,6 +15,7 @@ import type { ConnectorCapabilities, TaskItem } from '@/types';
 const mockExistingTasks: unknown[] = [];
 const mockUpdateSets: unknown[] = [];
 const mockIdentityWrites: unknown[] = [];
+const mockLinkedSources: unknown[] = [];
 let selectCallCount = 0;
 let mockCapabilities: ConnectorCapabilities | null = null;
 let mockConcurrentInsertRecord: Record<string, unknown> | null = null;
@@ -143,7 +144,7 @@ vi.mock('@/lib/persistence/worker-runtime', () => ({
           tasks: [...mockExistingTasks],
           tags: [],
           archivedRecurringDuplicateSourceIds: [],
-          linkedSources: [],
+          linkedSources: [...mockLinkedSources],
         })),
         updateLinkedSourceLocator: vi.fn(async () => undefined),
         updateTaskSourceId: vi.fn(async (taskId: string, sourceId: string) => {
@@ -274,6 +275,7 @@ describe('pull-manager terminal status sync', () => {
     mockExistingTasks.length = 0;
     mockUpdateSets.length = 0;
     mockIdentityWrites.length = 0;
+    mockLinkedSources.length = 0;
     selectCallCount = 0;
     mockCapabilities = null;
     mockConcurrentInsertRecord = null;
@@ -832,6 +834,130 @@ describe('pull-manager terminal status sync', () => {
       metadata: expect.objectContaining({ owlDisposition: 'not_an_action' }),
     }));
     expect(detectDeletions).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('cancels superseded OWL tasks on a full=%s pull without losing local edits', async (full) => {
+    const connector = {
+      ...mockConnector,
+      type: 'document-intelligence',
+      getSupersededTaskSourceIds: () => [
+        { sourceId: 'old', supersededBy: 'new' },
+        { sourceId: 'never-imported', supersededBy: 'new' },
+      ],
+    } as unknown as IConnector;
+    const existing = makeExistingTask({
+      connectorType: 'document-intelligence',
+      connectorInstanceId: 'owl-1',
+      sourceId: 'old',
+      status: 'todo',
+      title: 'Locally edited title',
+      dueDate: '2027-01-01',
+      syncStatus: 'pending_push',
+      metadata: { localNote: 'keep', sourceActions: [{ id: 'old' }] },
+    });
+    mockExistingTasks.push(existing);
+
+    await upsertTasks('owl-1', connector, [], full, []);
+
+    expect(mockExistingTasks).toHaveLength(1);
+    expect(existing).toMatchObject({
+      id: 'task-1', status: 'cancelled', statusReason: 'duplicate',
+      syncStatus: 'conflict', title: 'Locally edited title', dueDate: '2027-01-01',
+      metadata: {
+        localNote: 'keep', sourceActions: [], owlSupersededByActionId: 'new',
+        owlSupersessionConflict: { status: 'todo', syncStatus: 'pending_push' },
+      },
+    });
+  });
+
+  it('cancels a synced superseded task without marking an edit conflict', async () => {
+    const connector = {
+      ...mockConnector,
+      type: 'document-intelligence',
+      getSupersededTaskSourceIds: () => [{ sourceId: 'old', supersededBy: 'new' }],
+    } as unknown as IConnector;
+    const existing = makeExistingTask({
+      connectorType: 'document-intelligence', connectorInstanceId: 'owl-1',
+      sourceId: 'old', status: 'todo', statusReason: 'Waiting for reply',
+      metadata: { localNote: 'keep' },
+    });
+    mockExistingTasks.push(existing);
+
+    await upsertTasks('owl-1', connector, [], false, []);
+
+    expect(existing).toMatchObject({
+      status: 'cancelled', statusReason: 'Waiting for reply',
+      syncStatus: 'synced', metadata: { localNote: 'keep' },
+    });
+  });
+
+  it('reconciles an OWL response through the actual connector without inserting superseded tasks', async () => {
+    const { DocumentIntelligenceConnector } = await import('@/lib/connectors/document-intelligence');
+    const connector = new DocumentIntelligenceConnector();
+    await connector.initialize({
+      id: 'owl-1', type: 'document-intelligence', name: 'OWL', enabled: true,
+      syncMode: 'poll', capabilities: connector.capabilities, credentials: {},
+      settings: { baseUrl: 'http://owl.example' }, syncedLists: [],
+    });
+    const base = {
+      document_id: 1, document_title: 'Document', action_type: 'pay',
+      urgency: 'medium', summary: 'Action', created_at: '2026-01-01T00:00:00Z',
+      action_ready: false, superseded_by_action_id: 'new',
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([
+      { ...base, id: 'old', status: 'pending' },
+      { ...base, id: 'never-imported', status: 'dismissed' },
+    ]), { status: 200 })));
+    const existing = makeExistingTask({
+      connectorType: 'document-intelligence', connectorInstanceId: 'owl-1',
+      sourceId: 'old', status: 'todo', metadata: { localNote: 'keep' },
+    });
+    mockExistingTasks.push(existing);
+    try {
+      await upsertTasks('owl-1', connector, connector.fetchTasks(new Date()), false, []);
+      expect(mockExistingTasks).toHaveLength(1);
+      expect(existing).toMatchObject({
+        status: 'cancelled', metadata: { localNote: 'keep', owlSupersededByActionId: 'new' },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('reports an unsupported superseded secondary source without altering its task', async () => {
+    const connector = {
+      ...mockConnector,
+      type: 'document-intelligence',
+      getSupersededTaskSourceIds: () => [{ sourceId: 'old', supersededBy: 'new' }],
+    } as unknown as IConnector;
+    mockLinkedSources.push({ id: 'link-1', taskId: 'other-task', sourceId: 'old' });
+    const audit: Parameters<typeof upsertTasks>[5] = [];
+
+    await expect(upsertTasks('owl-1', connector, [], false, [], audit))
+      .rejects.toThrow('require manual or concurrent-write reconciliation');
+    expect(audit).toContainEqual(expect.objectContaining({
+      action: 'protected', taskId: 'other-task', taskSourceId: 'old',
+    }));
+    expect(mockUpdateSets).toEqual([]);
+  });
+
+  it('does not overwrite a concurrent local change during supersession', async () => {
+    const connector = {
+      ...mockConnector,
+      type: 'document-intelligence',
+      getSupersededTaskSourceIds: () => [{ sourceId: 'old', supersededBy: 'new' }],
+    } as unknown as IConnector;
+    const existing = makeExistingTask({
+      connectorType: 'document-intelligence', connectorInstanceId: 'owl-1',
+      sourceId: 'old', status: 'todo', metadata: { localNote: 'keep' },
+    });
+    mockExistingTasks.push(existing);
+    mockRemoteUpdateFailuresRemaining = 1;
+    mockRemoteUpdateFailureMutation = { title: 'Concurrent edit', syncStatus: 'pending_push' };
+
+    await expect(upsertTasks('owl-1', connector, [], false, []))
+      .rejects.toThrow('require manual or concurrent-write reconciliation');
+    expect(existing).toMatchObject({ status: 'todo', title: 'Concurrent edit', syncStatus: 'pending_push' });
   });
 
   it('accepts a remote-mirror transition from in_progress back to todo', async () => {

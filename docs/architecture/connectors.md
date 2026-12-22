@@ -473,6 +473,16 @@ as follows:
 state. A complete OWL pull does not treat absence as deletion, because terminal
 outcomes are represented explicitly by the all-status feed.
 
+An action with `superseded_by_action_id` is not imported as a new task. On full
+or incremental pulls, MC cancels an existing OWL-owned task without deleting its
+identity or relationships. Pending local edits remain on the task and are marked
+as a sync conflict; the prior local status is retained in
+`metadata.owlSupersessionConflict`. A superseded OWL action linked as a
+secondary source is reported for manual reconciliation without changing its
+primary task. Ordinary non-superseded not-ready actions retain their withdrawal
+behavior. Safe status write-back requires OWL's atomic supersession guard
+([rsocko/owl#429](https://github.com/rsocko/owl/pull/429)).
+
 OWL owns the open-ended `action_type` vocabulary. MC admits every ready type,
 including future values, rather than applying a connector-side allowlist.
 Known types retain their specialized mappings; other types preserve OWL's title

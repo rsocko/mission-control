@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { afterAll, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   describeConnectorExecutionRepositoriesContract,
   type ConnectorExecutionHarness,
@@ -119,6 +119,31 @@ describeConnectorExecutionRepositoriesContract('SQLite', async (): Promise<Conne
     ).count),
     close: () => undefined,
   };
+});
+
+describe('SQLite OWL linked-source snapshot', () => {
+  it('loads OWL secondary sources without including other connector types', async () => {
+    const context = await contextPromise;
+    const insert = context.database.sqlite.prepare(`
+      INSERT INTO task_linked_sources
+        (id, task_id, connector_type, connector_instance_id, source_id, title, linked_at, metadata)
+      VALUES (?, ?, ?, ?, ?, ?, ?, '{}')
+    `);
+    insert.run('owl-linked-test', 'external-task', 'document-intelligence', 'owl-linked-connector', 'old', 'OWL action', '2026-01-01');
+    insert.run('other-linked-test', 'external-task', 'github-issues', 'owl-linked-connector', 'other', 'Other action', '2026-01-01');
+    try {
+      const snapshot = await context.repositories.pulls.loadSnapshot('owl-linked-connector', {
+        includeDocumentIntelligenceLinkedSources: true,
+      });
+      expect(snapshot.linkedSources).toEqual([
+        expect.objectContaining({ id: 'owl-linked-test', taskId: 'external-task', sourceId: 'old' }),
+      ]);
+    } finally {
+      context.database.sqlite.prepare(
+        'DELETE FROM task_linked_sources WHERE id IN (?, ?)',
+      ).run('owl-linked-test', 'other-linked-test');
+    }
+  });
 });
 
 afterAll(async () => {

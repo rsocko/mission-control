@@ -774,7 +774,7 @@ export function createSqliteConnectorExecutionRepositories(
                 AND reason LIKE 'Duplicate open Microsoft To Do recurrence%'
             `).all(connectorId) as Array<{ sourceId: string }>).map((row) => row.sourceId)
           : [];
-        const linkedSources = options.includeLinkedSources
+        const linkedSources = options.includeLinkedSources || options.includeDocumentIntelligenceLinkedSources
           ? database.prepare(`
               SELECT
                 linked.id,
@@ -790,8 +790,8 @@ export function createSqliteConnectorExecutionRepositories(
               LEFT JOIN external_entities AS entity
                 ON entity.id = association.external_entity_id
               WHERE linked.connector_instance_id = ?
-                AND linked.connector_type = 'github-issues'
-            `).all(connectorId) as Array<{
+                AND linked.connector_type = ?
+            `).all(connectorId, options.includeDocumentIntelligenceLinkedSources ? 'document-intelligence' : 'github-issues') as Array<{
               id: string;
               taskId: string;
               sourceId: string;

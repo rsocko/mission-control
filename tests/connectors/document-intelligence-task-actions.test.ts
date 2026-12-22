@@ -262,6 +262,19 @@ describe('OWL task action service', () => {
     expect(applyTaskWrite).not.toHaveBeenCalled();
   });
 
+  it('explains a superseded action conflict without changing the local task', async () => {
+    completeTask.mockRejectedValueOnce(
+      new DocClientRequestError('OWL action superseded', 409, 'action_superseded'),
+    );
+    await expect(performOwlTaskAction('task-1', { action: 'complete' }))
+      .rejects.toMatchObject({
+        code: 'TASK_CHANGED',
+        status: 409,
+        message: expect.stringContaining('superseded'),
+      });
+    expect(applyTaskWrite).not.toHaveBeenCalled();
+  });
+
   it('rejects confirm-and-complete unless current evidence is a posted match', async () => {
     currentTask.metadata = {
       actionType: 'pay',

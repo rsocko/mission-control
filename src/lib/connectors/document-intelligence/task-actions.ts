@@ -302,7 +302,9 @@ async function performOwlTaskActionNow(
     if (error instanceof OwlTaskActionError) throw error;
     if (error instanceof DocClientRequestError && error.status === 409) {
       throw new OwlTaskActionError(
-        'OWL rejected a stale payment action revision; refresh the task and try again',
+        error.code === 'action_superseded'
+          ? 'This OWL action has been superseded; sync the connector to reconcile it'
+          : 'OWL rejected a stale payment action revision; refresh the task and try again',
         'TASK_CHANGED',
         409,
         { cause: error },

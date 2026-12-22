@@ -264,6 +264,38 @@ describe('DocumentIntelligenceConnector', () => {
   });
 
   describe('fetchTasks', () => {
+    it('separates superseded actions from ordinary not-ready deletions in both projections', async () => {
+      const base = {
+        document_id: 42, document_title: 'Document', action_type: 'pay',
+        urgency: 'medium', summary: 'Action', created_at: '2026-01-01T00:00:00Z',
+      };
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify([
+        { ...base, id: 'old', status: 'pending', action_ready: false, superseded_by_action_id: 'new' },
+        { ...base, id: 'projected', status: 'dismissed', action_ready: false, superseded_by_action_id: 'new' },
+        { ...base, id: 'legacy-ready', status: 'pending', action_ready: true, superseded_by_action_id: 'new' },
+        { ...base, id: 'review', status: 'pending', action_ready: false },
+      ]), { status: 200 }));
+      const connector = await createConnector();
+      expect((await Array.fromAsync(connector.fetchTasks(new Date()))).flat()).toEqual([]);
+      expect(connector.getDeletedTaskSourceIds()).toEqual(['review']);
+      expect(connector.getSupersededTaskSourceIds()).toEqual([
+        { sourceId: 'old', supersededBy: 'new' },
+        { sourceId: 'projected', supersededBy: 'new' },
+        { sourceId: 'legacy-ready', supersededBy: 'new' },
+      ]);
+    });
+
+    it('retains the OWL supersession error code on rejected writes', async () => {
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+        error: { code: 'action_superseded', superseded_by_action_id: 'new' },
+      }), { status: 409 }));
+      const connector = await createConnector();
+      await expect(connector.updateTask('old', { status: 'todo' })).rejects.toMatchObject({
+        status: 409,
+        code: 'action_superseded',
+      });
+    });
+
     it('backfills every OWL type behind the checkpoint and reconciles their lifecycle', async () => {
       const types = ['pay', 'respond', 'sign', 'schedule', 'file', 'archive', 'review',
         'task', 'renew', 'dispute', 'share', 'future_action'];
@@ -673,6 +705,7 @@ describe('DocumentIntelligenceConnector', () => {
         .mockResolvedValueOnce(new Response(JSON.stringify([
           { ...baseAction, id: 'active-review', review_state: 'needs_review' },
           { ...baseAction, id: 'resolved-review', review_state: 'resolved_no_action' },
+          { ...baseAction, id: 'superseded-review', review_state: 'needs_review', superseded_by_action_id: 'active-review' },
         ]), { status: 200 }))
         .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }))
         .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));

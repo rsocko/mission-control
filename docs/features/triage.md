@@ -45,6 +45,9 @@ multiple tasks.
 - **Focus** — One item at a time, full-width decision interface
 - **Density** — Configurable density (compact / comfortable / spacious)
 
+On desktop, selecting an Inbox task shows its full task details in the right pane,
+alongside the task routing actions. Changes made in the detail panel refresh the Inbox.
+
 ### Filtering & Sorting
 - **Source platform** — GitHub, Reddit, YouTube, iOS Shortcuts, Manual capture
 - **Content type** — Configurable types (article, tool, video, repo, idea, etc.)

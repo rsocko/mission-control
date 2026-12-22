@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, CheckCircle2, AlertTriangle, Info, X, ChevronRight, Loader2, Shield, Copy, Scissors, Search, ChevronDown } from 'lucide-react';
 import Image from 'next/image';
@@ -299,6 +300,7 @@ export function TaskMoveDialog({
   const [executing, setExecuting] = useState(false);
   const [executeError, setExecuteError] = useState<{ message: string; traceId?: string } | null>(null);
   const [listSearch, setListSearch] = useState('');
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   // When a connector is chosen, auto-load preview so Step 2 shows quickly
   const loadPreview = useCallback(
@@ -380,19 +382,33 @@ export function TaskMoveDialog({
     .map((mapping) => formatFieldLabel(mapping.field)) ?? [];
 
   return (
+    <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog.Overlay asChild>
     <motion.div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm"
       variants={modalOverlay}
       initial="hidden"
       animate="show"
       exit="exit"
-      onClick={onClose}
     >
+      <Dialog.Content
+        asChild
+        aria-describedby={undefined}
+        onOpenAutoFocus={() => {
+          previousFocusRef.current = document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (previousFocusRef.current?.isConnected) {
+            previousFocusRef.current.focus();
+          }
+        }}
+      >
       <motion.div
         className="relative w-full max-w-md bg-[var(--surface-1)] border border-[var(--border)] rounded-2xl shadow-2xl overflow-hidden"
-        role="dialog"
         aria-modal="true"
-        aria-labelledby="task-move-dialog-title"
         variants={modalContent}
         initial="hidden"
         animate="show"
@@ -403,10 +419,13 @@ export function TaskMoveDialog({
         <div className="flex items-start justify-between p-5 border-b border-[var(--border-subtle)]">
           <div className="flex-1 min-w-0">
             <p className="text-xs text-[var(--text-muted)] mb-0.5">Moving task</p>
-            <h2 id="task-move-dialog-title" className="text-sm font-semibold text-[var(--text-primary)] truncate">{taskTitle}</h2>
+            <Dialog.Title asChild>
+              <h2 className="text-sm font-semibold text-[var(--text-primary)] truncate">{taskTitle}</h2>
+            </Dialog.Title>
           </div>
           <button
             onClick={onClose}
+            aria-label="Close move dialog"
             className="ml-3 p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-2)] transition-colors"
           >
             <X size={16} />
@@ -746,6 +765,9 @@ export function TaskMoveDialog({
           </AnimatePresence>
         </div>
       </motion.div>
+      </Dialog.Content>
     </motion.div>
+    </Dialog.Overlay>
+    </Dialog.Root>
   );
 }

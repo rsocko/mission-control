@@ -146,7 +146,7 @@ export function AttentionSnoozeControl({ task }: { task: SuggestionTask }) {
   if (task.attentionSnooze) {
     return (
       <button type="button" disabled={busy} onClick={() => void changeSnooze('restore')}
-        className="mr-2 rounded px-2 py-1 text-xs text-[var(--accent-400)] disabled:opacity-50"
+        className="rounded px-2 py-1 text-xs text-[var(--accent-400)] disabled:opacity-50"
         aria-label={`Restore "${task.title}" to needs attention`}>
         Restore
       </button>
@@ -154,7 +154,7 @@ export function AttentionSnoozeControl({ task }: { task: SuggestionTask }) {
   }
 
   return (
-    <span className="mr-2 flex shrink-0 flex-col gap-1">
+    <span className="flex shrink-0 flex-col gap-1">
       <Select
         value=""
         onValueChange={value => {

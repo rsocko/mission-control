@@ -121,6 +121,25 @@ describe('SuggestionGroup task interactions', () => {
     expect(onSelect).toHaveBeenCalledWith('task-1');
   });
 
+  it.each([false, true])('reveals the full title on focus (attention: %s)', async (attentionLegend) => {
+    const title = 'A very long suggested task title that may be truncated';
+    renderGroup({ suggestion: { ...task, title }, attentionLegend });
+
+    fireEvent.focus(screen.getByText(title).closest('button')!);
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(title);
+  });
+
+  it('groups the snooze and add actions without reserving extra title space', () => {
+    renderGroup({ attentionLegend: true });
+
+    const snooze = screen.getByRole('combobox', { name: 'Snooze "Suggested task"' });
+    const add = screen.getByRole('button', { name: 'Add "Suggested task" to My Day' });
+    expect(snooze.parentElement?.parentElement).toBe(add.parentElement);
+    expect(snooze.parentElement).not.toHaveClass('mr-2');
+    expect(screen.getByText('Suggested task').closest('button')).toHaveClass('pr-0');
+  });
+
   it('shows compact, accessible attention indicators on the desktop task row', () => {
     renderGroup({
       suggestion: {

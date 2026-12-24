@@ -27,6 +27,24 @@ const task: SuggestionTask = {
 };
 
 describe('SuggestedForToday task interactions', () => {
+  it('reveals the full task title on focus', async () => {
+    const title = 'A very long suggested task title that may be truncated';
+    render(
+      <TooltipProvider>
+        <SuggestedForToday
+          tasks={[{ ...task, title }]}
+          onAdd={vi.fn()}
+          onComplete={vi.fn()}
+          onSelect={vi.fn()}
+          completingIds={new Set()}
+        />
+      </TooltipProvider>,
+    );
+
+    fireEvent.focus(screen.getByText(title).closest('button')!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(title);
+  });
+
   it('shows five suggestions, explains their signals, and expands the list', () => {
     const tasks = Array.from({ length: 7 }, (_, index) => ({
       ...task,

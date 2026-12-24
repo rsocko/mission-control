@@ -26,7 +26,8 @@ vi.mock('motion/react', async () => {
 });
 
 vi.mock('@/components/ui/Tooltip', () => ({
-  Tooltip: ({ children }: React.PropsWithChildren) => children,
+  Tooltip: ({ children, content }: React.PropsWithChildren<{ content: string }>) =>
+    <span data-tooltip={content}>{children}</span>,
   TooltipProvider: ({ children }: React.PropsWithChildren) => children,
 }));
 
@@ -76,6 +77,16 @@ function replanningGroups(): SuggestionGroups {
 }
 
 describe('MobileSuggestions pagination', () => {
+  it('provides the full title to the tooltip for grouped suggestions', () => {
+    const title = 'A very long suggested task title that may be truncated';
+    render(<MobileSuggestions suggestions={suggestionGroups([{ ...suggestion(1), title }])}
+      onAddToDay={vi.fn()} onCompleteTask={vi.fn()} onSelectTask={vi.fn()}
+      completingIds={new Set()} initialExpanded />);
+    fireEvent.click(screen.getByRole('button', { name: 'Overdue (1)' }));
+
+    expect(screen.getByText(title).closest('button')?.parentElement).toHaveAttribute('data-tooltip', title);
+  });
+
   it('filters and sorts attention suggestions on mobile and shows snoozed items separately', () => {
     const groups = {
       ...suggestionGroups([]),

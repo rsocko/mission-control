@@ -18,6 +18,7 @@ import { NEXT_7_DAYS_LABEL } from '@/lib/tasks/due-window';
 import { resolveSuggestionGroupColors } from './suggestion-group-colors';
 import { AttentionIndicators } from './AttentionIndicators';
 import { AttentionControls, AttentionSnoozeControl, selectAttentionTasks, type AttentionFilter, type AttentionSort } from './AttentionControls';
+import { Tooltip } from '@/components/ui/Tooltip';
 
 interface MobileSuggestionsProps {
   suggestions: SuggestionGroups;
@@ -349,31 +350,33 @@ function MobileSuggestionAccordion({
             <div className="divide-y divide-[var(--border-subtle)]">
               {visibleTasks.map((task) => (
                 <div key={task.id} className="flex items-center min-h-[52px]">
-                  <button
-                    type="button"
-                    className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left"
-                    onClick={() => onSelect(task.id)}
-                  >
-                    <TaskStatusIndicator status={task.status} microStatus={task.microStatus} />
-                    <ConnectorIcon type={task.connectorType} size={14} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm text-[var(--text-primary)] truncate">{task.title}</span>
-                      <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-                        {task.dueDate && (
-                          <span className={`whitespace-nowrap text-xs ${task.dueDate < getLocalToday() ? 'text-red-400' : 'text-[var(--text-muted)]'}`}>
-                            {formatDueDate(task.dueDate)}
+                  <Tooltip content={task.title} placement="left" className="[overflow-wrap:anywhere]">
+                    <button
+                      type="button"
+                      className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left"
+                      onClick={() => onSelect(task.id)}
+                    >
+                      <TaskStatusIndicator status={task.status} microStatus={task.microStatus} />
+                      <ConnectorIcon type={task.connectorType} size={14} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm text-[var(--text-primary)] truncate">{task.title}</span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                          {task.dueDate && (
+                            <span className={`whitespace-nowrap text-xs ${task.dueDate < getLocalToday() ? 'text-red-400' : 'text-[var(--text-muted)]'}`}>
+                              {formatDueDate(task.dueDate)}
+                            </span>
+                          )}
+                          <TaskBlockedBadge status={task.status} microStatus={task.microStatus} />
+                          {task.attentionIndicators && <AttentionIndicators indicators={task.attentionIndicators} />}
+                        </span>
+                        {!task.attentionReasons && (task.pushCount ?? 0) >= 2 && (
+                          <span className="mt-0.5 block text-xs text-amber-400">
+                            Rescheduled {task.pushCount ?? 0} times
                           </span>
                         )}
-                        <TaskBlockedBadge status={task.status} microStatus={task.microStatus} />
-                        {task.attentionIndicators && <AttentionIndicators indicators={task.attentionIndicators} />}
                       </span>
-                      {!task.attentionReasons && (task.pushCount ?? 0) >= 2 && (
-                        <span className="mt-0.5 block text-xs text-amber-400">
-                          Rescheduled {task.pushCount ?? 0} times
-                        </span>
-                      )}
-                    </span>
-                  </button>
+                    </button>
+                  </Tooltip>
                   {attentionLegend && <AttentionSnoozeControl task={task} />}
                   <button
                     type="button"

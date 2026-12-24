@@ -292,49 +292,53 @@ function SuggestionRow({
             </button>
           </Tooltip>
         </CompletionBurst>
-        <button
-          type="button"
-          className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pl-0 pr-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-400)]"
-          onClick={() => onSelect(task.id)}
-        >
-          <ConnectorIcon type={task.connectorType} size={12} />
-          <span className="min-w-0 flex-1">
-            <span className="text-xs text-[var(--text-primary)] truncate block">{task.title}</span>
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {task.dueDate && <span className={`whitespace-nowrap text-xs ${styles.header}`}>due {formatDueDate(task.dueDate)}</span>}
-              <TaskBlockedBadge status={task.status} microStatus={task.microStatus} />
-              {task.attentionIndicators && <AttentionIndicators indicators={task.attentionIndicators} />}
-              {!task.attentionReasons && (task.pushCount ?? 0) >= 2 && (
-                <span
-                  className="inline-flex items-center gap-0.5 text-xs text-amber-400"
-                  title={`Rescheduled ${task.pushCount ?? 0} times`}
-                >
-                  <RotateCcw size={9} aria-hidden="true" /> {task.pushCount ?? 0}
-                </span>
-              )}
-              {!task.attentionReasons && (task.planningSignalCount ?? 0) > 0 && (
-                <span
-                  className="inline-flex items-center gap-0.5 text-xs text-rose-400"
-                  title={`${task.planningSignalCount ?? 0} planning friction signals`}
-                >
-                  <History size={9} aria-hidden="true" /> {task.planningSignalCount ?? 0}
-                </span>
-              )}
-            </span>
-          </span>
-        </button>
-        {attentionMode && <AttentionSnoozeControl task={task} />}
-        <Tooltip content="Add to My Day">
-          <motion.button
+        <Tooltip content={task.title} placement="left" className="[overflow-wrap:anywhere]">
+          <button
             type="button"
-            whileTap={{ scale: 0.9 }}
-            onClick={() => onAdd(task.id)}
-            className="mr-2 text-xs w-5 h-5 flex items-center justify-center bg-[var(--surface-1)] border border-[var(--border)] rounded text-[var(--accent-400)] hover:bg-blue-900/30 hover:border-blue-400 transition-colors flex-shrink-0"
-            aria-label={`Add "${task.title}" to My Day`}
+            className={`flex min-w-0 flex-1 items-center gap-2 py-1.5 pl-0 ${attentionMode ? 'pr-0' : 'pr-2'} text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-400)]`}
+            onClick={() => onSelect(task.id)}
           >
-            <Plus size={10} />
-          </motion.button>
+            <ConnectorIcon type={task.connectorType} size={12} />
+            <span className="min-w-0 flex-1">
+              <span className="text-xs text-[var(--text-primary)] truncate block">{task.title}</span>
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {task.dueDate && <span className={`whitespace-nowrap text-xs ${styles.header}`}>due {formatDueDate(task.dueDate)}</span>}
+                <TaskBlockedBadge status={task.status} microStatus={task.microStatus} />
+                {task.attentionIndicators && <AttentionIndicators indicators={task.attentionIndicators} />}
+                {!task.attentionReasons && (task.pushCount ?? 0) >= 2 && (
+                  <span
+                    className="inline-flex items-center gap-0.5 text-xs text-amber-400"
+                    title={`Rescheduled ${task.pushCount ?? 0} times`}
+                  >
+                    <RotateCcw size={9} aria-hidden="true" /> {task.pushCount ?? 0}
+                  </span>
+                )}
+                {!task.attentionReasons && (task.planningSignalCount ?? 0) > 0 && (
+                  <span
+                    className="inline-flex items-center gap-0.5 text-xs text-rose-400"
+                    title={`${task.planningSignalCount ?? 0} planning friction signals`}
+                  >
+                    <History size={9} aria-hidden="true" /> {task.planningSignalCount ?? 0}
+                  </span>
+                )}
+              </span>
+            </span>
+          </button>
         </Tooltip>
+        <div className="flex shrink-0 items-center">
+          {attentionMode && <AttentionSnoozeControl task={task} />}
+          <Tooltip content="Add to My Day">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.9 }}
+              onClick={() => onAdd(task.id)}
+              className="mr-2 text-xs w-5 h-5 flex items-center justify-center bg-[var(--surface-1)] border border-[var(--border)] rounded text-[var(--accent-400)] hover:bg-blue-900/30 hover:border-blue-400 transition-colors flex-shrink-0"
+              aria-label={`Add "${task.title}" to My Day`}
+            >
+              <Plus size={10} />
+            </motion.button>
+          </Tooltip>
+        </div>
       </div>
     </TaskContextMenu>
   );

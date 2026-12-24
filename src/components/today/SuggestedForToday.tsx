@@ -180,17 +180,19 @@ function SuggestedTaskRow({
           </button>
         </Tooltip>
       </CompletionBurst>
-      <button
-        type="button"
-        onClick={() => onSelect(task.id)}
-        className="flex min-w-0 flex-1 items-center gap-1 rounded-md py-1 text-left transition-colors hover:bg-purple-400/10 hover:text-purple-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
-      >
-        <ConnectorIcon type={task.connectorType} size={12} />
-        <span className="min-w-0 flex-1 truncate text-xs font-medium text-[var(--text-primary)]">
-          {task.title}
-          {blockerLabel && <span className="sr-only">, {blockerLabel}</span>}
-        </span>
-      </button>
+      <Tooltip content={task.title} placement="left" className="[overflow-wrap:anywhere]">
+        <button
+          type="button"
+          onClick={() => onSelect(task.id)}
+          className="flex min-w-0 flex-1 items-center gap-1 rounded-md py-1 text-left transition-colors hover:bg-purple-400/10 hover:text-purple-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+        >
+          <ConnectorIcon type={task.connectorType} size={12} />
+          <span className="min-w-0 flex-1 truncate text-xs font-medium text-[var(--text-primary)]">
+            {task.title}
+            {blockerLabel && <span className="sr-only">, {blockerLabel}</span>}
+          </span>
+        </button>
+      </Tooltip>
       <div className="flex shrink-0 items-center gap-0.5">
         <Popover.Root open={reasonOpen} onOpenChange={setReasonOpen}>
           <Tooltip content={reason} placement="left" disabled={reasonOpen}>

@@ -218,7 +218,8 @@ describe('TaskDetailPanel redesigned presentations', () => {
     renderPanel({ taskId: 'task-1', mode, onClose: vi.fn() });
     expect(await screen.findByRole('link', { name: 'owner/repo pull request #42: Fix issue' }))
       .toHaveAttribute('href', 'https://github.com/owner/repo/pull/42');
-    expect(screen.getByText('Merged into main (default branch) · Merge checks: passed')).toBeInTheDocument();
+    expect(screen.getByText('Fix issue')).toBeInTheDocument();
+    expect(screen.queryByText(/Merged into|Merge checks:/)).not.toBeInTheDocument();
   });
 
   it('portals the move dialog outside its transformed task-detail container', async () => {

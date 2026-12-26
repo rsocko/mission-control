@@ -21,11 +21,12 @@ function json(pullRequests: unknown[], hasMore = false) {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('GitHub pull requests in task details', () => {
-  it('shows a loading state followed by external PR links and status for multiple PRs', async () => {
+  it('shows a loading state followed by external PR links and titles for multiple PRs', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json([
       pr,
-      { ...pr, number: 43, url: 'https://github.com/owner/repo/pull/43', isDraft: true, checks: 'PENDING' },
-      { ...pr, number: 44, url: 'https://github.com/owner/repo/pull/44', state: 'CLOSED', checks: null },
+      { ...pr, number: 43, url: 'https://github.com/owner/repo/pull/43', title: 'Draft fix', isDraft: true, checks: 'PENDING' },
+      { ...pr, number: 44, url: 'https://github.com/owner/repo/pull/44', title: 'Closed fix', state: 'CLOSED', checks: null },
+      { ...pr, number: 45, url: 'https://github.com/owner/repo/pull/45', title: 'Merged fix', state: 'MERGED' },
     ], true)));
     render(<GitHubPullRequests taskId="task-1" />);
     expect(screen.getByRole('status')).toHaveTextContent('Loading pull requests');
@@ -33,24 +34,12 @@ describe('GitHub pull requests in task details', () => {
     expect(link).toHaveAttribute('href', pr.url);
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(screen.getByText('Open')).toBeInTheDocument();
-    expect(screen.getByText('Draft')).toBeInTheDocument();
-    expect(screen.getByText('Closed')).toBeInTheDocument();
-    expect(screen.getByText('Target: main (default branch) · PR checks: passed')).toBeInTheDocument();
-    expect(screen.getByText(/PR checks: pending/)).toBeInTheDocument();
-    expect(screen.getByText(/PR checks: unavailable/)).toBeInTheDocument();
+    expect(screen.getByText('Fix issue')).toBeInTheDocument();
+    expect(screen.getByText('Draft fix')).toBeInTheDocument();
+    expect(screen.getByText('Closed fix')).toBeInTheDocument();
+    expect(screen.getByText('Merged fix')).toBeInTheDocument();
+    expect(screen.queryByText(/Target:|Merged into|PR checks:|Merge checks:/)).not.toBeInTheDocument();
     expect(screen.getByText(/Showing the first 20/)).toBeInTheDocument();
-  });
-
-  it.each([
-    ['main', 'main', 'Merged into main (default branch) · Merge checks: passed'],
-    ['release', 'main', 'Merged into release · Merge checks: passed'],
-    ['master', 'master', 'Merged into master (default branch) · Merge checks: passed'],
-  ])('shows the actual merge target %s, not just whether main was targeted', async (baseRefName, defaultBranch, label) => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json([{ ...pr, state: 'MERGED', baseRefName, defaultBranch }])));
-    render(<GitHubPullRequests taskId="task-1" />);
-    expect(await screen.findByText(label)).toBeInTheDocument();
-    expect(screen.getByText('Merged')).toBeInTheDocument();
   });
 
   it('distinguishes no linked PRs from a failed lookup', async () => {

@@ -12,7 +12,7 @@ import { Tooltip } from '@/components/ui/Tooltip';
 import { TaskRowActions } from '@/components/task-row/TaskRowActions';
 import { TaskBlockedBadge, TaskStatusIndicator, isTaskBlocked } from '@/components/task-list/TaskStatusIndicator';
 import { MicroStatusIcon } from '@/components/task-list/MicroStatusIcon';
-import { getTagPillStyle } from '@/lib/constants/colors';
+import { getConnectorIconPath, getTagPillStyle } from '@/lib/constants/colors';
 import { isInactiveTaskStatus } from '@/lib/constants/task-formatting';
 import { extractRecurrenceFromMetadata } from '@/lib/utils/recurrence';
 import { getTaskDisplayId } from '@/lib/utils/task-display-id';
@@ -27,7 +27,7 @@ import type { MicroStatus } from '@/types';
 import type { MyDayItem, ScheduledTask, SourceList } from './types';
 
 export function ConnectorIcon({ type, size = 14 }: { type: string; size?: number }) {
-  const src = CONNECTOR_ICONS[type];
+  const src = getConnectorIconPath(type, size) ?? CONNECTOR_ICONS[type];
   if (!src) return <Square size={size} className="text-[var(--text-muted)]" />;
   return <Image src={src} alt={type} width={size} height={size} className="shrink-0" />;
 }

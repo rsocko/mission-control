@@ -12,7 +12,7 @@ import { triggerHaptic, triggerHapticFeedback } from '@/lib/utils/haptics';
 import { formatDueDate } from '@/lib/utils/date-format';
 import { getLocalToday } from '@/lib/utils/client-date';
 import { isInactiveTaskStatus, PRIORITY_DOT_COLORS } from '@/lib/constants/task-formatting';
-import { getConnectorLabel } from '@/lib/constants/colors';
+import { getConnectorIconPath, getConnectorLabel } from '@/lib/constants/colors';
 import { CONNECTOR_ICONS } from '@/types/dashboard';
 import type { MyDayItem } from './types';
 import {
@@ -352,7 +352,7 @@ export function MobileSwipeTaskRow({
               <span className="text-xs text-[var(--text-muted)] truncate max-w-[120px] flex items-center gap-1 flex-shrink min-w-0">
                 {CONNECTOR_ICONS[item.connectorType] && (
                   <Image
-                    src={CONNECTOR_ICONS[item.connectorType]}
+                    src={getConnectorIconPath(item.connectorType, 11) ?? CONNECTOR_ICONS[item.connectorType]}
                     alt={connectorLabel}
                     width={11}
                     height={11}
@@ -367,7 +367,7 @@ export function MobileSwipeTaskRow({
               <span className="flex min-w-0 shrink items-center gap-1 text-xs text-[var(--text-muted)]">
                 {CONNECTOR_ICONS[item.connectorType] && (
                   <Image
-                    src={CONNECTOR_ICONS[item.connectorType]}
+                    src={getConnectorIconPath(item.connectorType, 11) ?? CONNECTOR_ICONS[item.connectorType]}
                     alt=""
                     width={11}
                     height={11}

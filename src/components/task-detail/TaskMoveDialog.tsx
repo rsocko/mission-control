@@ -13,7 +13,7 @@ import {
   type MovePreviewResponse,
   type MoveFieldMapping,
 } from '@/lib/api/tasks';
-import { LOCAL_CONNECTOR_ICON_PATH } from '@/lib/constants/colors';
+import { getConnectorIconPath, LOCAL_CONNECTOR_ICON_PATH } from '@/lib/constants/colors';
 import { getConnectorDisplayName } from '@/lib/connectors/display-name';
 import { modalContent, modalOverlay } from '@/lib/motion';
 
@@ -376,7 +376,9 @@ export function TaskMoveDialog({
   const canProceedToMapping =
     !!selectedConnector && !!selectedListId && !loadingPreview && !previewError && !!preview;
 
-  const iconSrc = selectedConnector ? CONNECTOR_ICONS[selectedConnector.type] : null;
+  const iconSrc = selectedConnector
+    ? getConnectorIconPath(selectedConnector.type, 16) ?? CONNECTOR_ICONS[selectedConnector.type]
+    : null;
   const lossyFields = preview?.fieldMappings
     .filter((mapping) => mapping.status === 'lossy' || mapping.status === 'dropped')
     .map((mapping) => formatFieldLabel(mapping.field)) ?? [];
@@ -486,7 +488,7 @@ export function TaskMoveDialog({
                   <div className="space-y-2 max-h-72 overflow-y-auto">
                     {writableConnectors.map((connector) => {
                       const isSelected = selectedConnector?.id === connector.id;
-                      const icon = CONNECTOR_ICONS[connector.type];
+                      const icon = getConnectorIconPath(connector.type, 16) ?? CONNECTOR_ICONS[connector.type];
                       return (
                         <div key={connector.id} className="rounded-xl border border-[var(--border)] overflow-hidden">
                           <button
@@ -597,7 +599,14 @@ export function TaskMoveDialog({
                 <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
                   <span>{sourceConnectorType}</span>
                   <ArrowRight size={12} />
-                  {iconSrc && <Image src={iconSrc} alt={preview.targetConnector.type} width={13} height={13} />}
+                  {iconSrc && (
+                    <Image
+                      src={getConnectorIconPath(preview.targetConnector.type, 13) ?? iconSrc}
+                      alt={preview.targetConnector.type}
+                      width={13}
+                      height={13}
+                    />
+                  )}
                   <span className="text-[var(--text-secondary)]">{preview.targetConnector.name}</span>
                   <span className="text-[var(--text-muted)]">›</span>
                   <span className="text-[var(--text-secondary)] truncate">{preview.targetLists.find((l) => l.sourceId === selectedListId)?.name ?? selectedListId}</span>

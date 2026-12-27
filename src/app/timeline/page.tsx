@@ -2,8 +2,10 @@
 
 import type { ComponentType } from 'react';
 import { useCallback, useEffect, useState } from 'react';
+import Image from 'next/image';
 import { AlertTriangle, CalendarDays, CheckSquare, ChevronLeft, ChevronRight, FileText, GitBranch, Mail, MessageSquare, Pin, MailOpen } from 'lucide-react';
 import { getLocalToday } from '@/lib/utils/client-date';
+import { getConnectorIconPath } from '@/lib/constants/colors';
 import { getTaskPriorityVisual, isInactiveTaskStatus } from '@/lib/constants/task-formatting';
 import { uiLogger } from '@/lib/client-logger';
 import { fetchAllTasks } from '@/lib/tasks/fetch-all';
@@ -28,6 +30,15 @@ const CONNECTOR_ICONS: Record<string, { icon: ComponentType<{ size?: number; cla
   'rymessage': { icon: MessageSquare, label: 'RyMessage' },
   'document-intelligence': { icon: FileText, label: 'Docs' },
 };
+
+function ConnectorIcon({ type, size = 10 }: { type: string; size?: number }) {
+  const iconPath = getConnectorIconPath(type, size);
+  if (iconPath) {
+    return <Image src={iconPath} alt="" width={size} height={size} aria-hidden="true" />;
+  }
+  const Icon = CONNECTOR_ICONS[type]?.icon;
+  return Icon ? <Icon size={size} /> : null;
+}
 
 export default function TimelinePage() {
   const [tasks, setTasks] = useState<CalendarTask[]>([]);
@@ -186,7 +197,11 @@ export default function TimelinePage() {
                 <span className={`w-2 h-2 rounded-full ${getTaskPriorityVisual(task.priority).dotClass}`} />
                 <div className="flex-1 min-w-0">
                   <p className="text-xs text-[var(--text-primary)] truncate">{task.title}</p>
-                  <p className="text-xs text-[var(--text-muted)] flex items-center gap-1">{task.dueDate} · {(() => { const c = CONNECTOR_ICONS[task.connectorType]; return c ? <c.icon size={10} /> : <Pin size={10} />; })()}</p>
+                  <p className="text-xs text-[var(--text-muted)] flex items-center gap-1">
+                    {task.dueDate} · {CONNECTOR_ICONS[task.connectorType]
+                      ? <ConnectorIcon type={task.connectorType} />
+                      : <Pin size={10} />}
+                  </p>
                 </div>
               </div>
             ))}
@@ -198,7 +213,7 @@ export default function TimelinePage() {
             <div className="space-y-1">
               {undated.slice(0, 8).map(task => (
                 <div key={task.id} className="text-xs text-[var(--text-tertiary)] truncate px-2 py-1 flex items-center gap-1">
-                  {(() => { const c = CONNECTOR_ICONS[task.connectorType]; return c ? <c.icon size={10} /> : null; })()} {task.title}
+                  <ConnectorIcon type={task.connectorType} /> {task.title}
                 </div>
               ))}
             </div>

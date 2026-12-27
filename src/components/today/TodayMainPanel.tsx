@@ -65,6 +65,7 @@ import {
   type EnabledSource,
   type ListGroup,
 } from '@/types/dashboard';
+import { getConnectorIconPath } from '@/lib/constants/colors';
 import { AIRecommendation } from '@/components/today/AIRecommendation';
 import { EnergyCheckIn, EnergyIndicator } from '@/components/today/EnergyCheckIn';
 import { Focus3Panel } from '@/components/today/Focus3Panel';
@@ -379,7 +380,7 @@ export function TodayMainPanel({
     return [...sourceTypes].map((type) => ({
       type,
       name: type.replace(/[-_]+/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase()),
-      icon: CONNECTOR_ICONS[type] || '',
+      icon: getConnectorIconPath(type, 18) ?? CONNECTOR_ICONS[type] ?? '',
     }));
   }, [items]);
   const filterTags = useMemo<TaskTag[]>(() => {

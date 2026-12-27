@@ -11,7 +11,7 @@ import {
   SelectItem,
   SelectValue,
 } from '@/components/ui/select';
-import { CONNECTOR_ICON_PATHS } from '@/lib/constants/colors';
+import { CONNECTOR_ICON_PATHS, getConnectorIconPath } from '@/lib/constants/colors';
 
 // ─── Capture Destination Settings ─────────────────────────────────────────────
 
@@ -31,7 +31,7 @@ interface CaptureDestination {
 }
 
 function ConnectorIcon({ type, size = 16 }: { type: string; size?: number }) {
-  const src = CONNECTOR_ICON_PATHS[type];
+  const src = getConnectorIconPath(type, size) ?? CONNECTOR_ICON_PATHS[type];
   if (src) return <Image src={src} alt={type} width={size} height={size} />;
   return <MapPin size={size} className="text-[var(--text-muted)]" />;
 }

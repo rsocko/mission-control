@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { X, ChevronDown, Check } from 'lucide-react';
 import Image from 'next/image';
 import { modalOverlay, modalContent } from '@/lib/motion';
-import { CONNECTOR_ICON_PATHS } from '@/lib/constants/colors';
+import { CONNECTOR_ICON_PATHS, getConnectorIconPath } from '@/lib/constants/colors';
 import type { TaskTemplate } from '@/types';
 import { taskLogger } from '@/lib/client-logger';
 import { applyQuickAddWorkflowTemplate } from '@/lib/quick-add/submission';
@@ -21,7 +21,7 @@ interface WorkflowApplyModalProps {
 }
 
 function ConnectorIcon({ type, size = 14 }: { type: string; size?: number }) {
-  const src = CONNECTOR_ICON_PATHS[type];
+  const src = getConnectorIconPath(type, size) ?? CONNECTOR_ICON_PATHS[type];
   if (src) {
     return <Image src={src} alt={type} width={size} height={size} className="flex-shrink-0" />;
   }

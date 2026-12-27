@@ -5,6 +5,8 @@ import {
   CONNECTOR_ICON_PATHS,
   getConnectorIconPath,
   LOCAL_CONNECTOR_ICON_PATH,
+  OWL_COMPACT_ICON_PATH,
+  OWL_ICON_PATH,
   PAPERCLIP_COMPACT_CONNECTOR_ICON_PATH,
   PAPERCLIP_CONNECTOR_ICON_PATH,
 } from '@/lib/constants/colors';
@@ -15,6 +17,25 @@ import {
 } from '@/types/dashboard';
 
 describe('connector icon mappings', () => {
+  it('uses one leaf below 24px and two leaves from 24px upward', () => {
+    expect(getConnectorIconPath('document-intelligence', 23)).toBe(OWL_COMPACT_ICON_PATH);
+    expect(getConnectorIconPath('document-intelligence', 24)).toBe(OWL_ICON_PATH);
+    expect(CONNECTOR_ICON_PATHS['document-intelligence']).toBe(OWL_ICON_PATH);
+
+    const compactIcon = readFileSync(
+      resolve(process.cwd(), 'public/icons/agents/owl-compact.svg'),
+      'utf8',
+    );
+    const fullIcon = readFileSync(
+      resolve(process.cwd(), 'public/icons/agents/owl.svg'),
+      'utf8',
+    );
+    expect(compactIcon).not.toContain('fill="#328d60"');
+    expect(fullIcon).toContain('fill="#328d60"');
+    expect(compactIcon).toContain('fill="#3aa76d"');
+    expect(fullIcon).toContain('fill="#3aa76d"');
+  });
+
   it('uses the canonical Local connector icon for local tasks', () => {
     expect(CONNECTOR_ICON_PATHS.local).toBe(LOCAL_CONNECTOR_ICON_PATH);
     expect(CONNECTOR_ICONS.local).toBe(LOCAL_CONNECTOR_ICON_PATH);

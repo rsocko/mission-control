@@ -10,7 +10,7 @@ import { PrioritySelect } from '@/components/PriorityBadge';
 import { ProjectSelect } from '@/components/projects/ProjectSelect';
 import { TagPickerMenu, TagPill } from '@/components/tags/TagPickerMenu';
 import { DurationPicker } from '@/components/task-detail/DurationPicker';
-import { CONNECTOR_ICON_PATHS } from '@/lib/constants/colors';
+import { CONNECTOR_ICON_PATHS, getConnectorIconPath } from '@/lib/constants/colors';
 import { modalOverlay, modalContent } from '@/lib/motion';
 import { ParsedTask, parseTaskInputForSubmission } from '@/lib/parse-task-input';
 import RecurrencePicker from '@/components/ui/RecurrencePicker';
@@ -129,7 +129,7 @@ export function preferExplicitPickerValue<T>(
 }
 
 function ConnectorIconImg({ type, size = 14 }: { type: string; size?: number }) {
-  const src = CONNECTOR_ICON_PATHS[type];
+  const src = getConnectorIconPath(type, size) ?? CONNECTOR_ICON_PATHS[type];
   if (src) {
     return <Image src={src} alt="" aria-hidden="true" width={size} height={size} className="flex-shrink-0" />;
   }

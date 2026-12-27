@@ -32,7 +32,7 @@ import { isSyntheticTag } from '@/lib/utils/synthetic-tags';
 import { cn } from '@/lib/utils';
 import { notifyTaskChanged } from '@/lib/task-change-events';
 import { formatTaskDetailUpdatedAt } from '@/lib/utils/task-detail-date';
-import { CONNECTOR_ICON_PATHS } from '@/lib/constants/colors';
+import { CONNECTOR_ICON_PATHS, getConnectorIconPath } from '@/lib/constants/colors';
 import { useResizablePanel } from '@/lib/hooks/useResizablePanel';
 import { modalContent, modalOverlay, panelSlideFromRight } from '@/lib/motion';
 import { TaskDetailHeader } from './TaskDetailHeader';
@@ -693,7 +693,9 @@ export function TaskDetailPanel({
   const taskTags = Array.from(new Map([...availableTags, ...extraTags].map((tag) => [tag.id, tag])).values())
     .filter((tag) => task?.tagIds?.includes(tag.id) && !isSyntheticTag(tag.name));
   const assignableProjects = hubProjects.filter((project) => !project.hidden);
-  const iconSrc = task ? CONNECTOR_ICON_PATHS[task.connectorType] : null;
+  const iconSrc = task
+    ? getConnectorIconPath(task.connectorType, 16) ?? CONNECTOR_ICON_PATHS[task.connectorType]
+    : null;
   const sameSourceLists = task?.connectorInstanceId
     ? sourceLists.filter((list) => list.connectorInstanceId === task.connectorInstanceId)
     : sourceLists;

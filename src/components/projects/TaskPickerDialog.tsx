@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import Image from 'next/image';
 import { Search, Check, X, Loader2, Filter, List } from 'lucide-react';
 import { modalOverlay, modalContent } from '@/lib/motion';
-import { CONNECTOR_COLORS, CONNECTOR_ICON_PATHS } from '@/lib/constants/colors';
+import { CONNECTOR_COLORS, CONNECTOR_ICON_PATHS, getConnectorIconPath } from '@/lib/constants/colors';
 import { isInactiveTaskStatus } from '@/lib/constants/task-formatting';
 import { cn } from '@/lib/utils';
 import { getTaskDisplayId } from '@/lib/utils/task-display-id';
@@ -81,7 +81,7 @@ const STATUS_OPTIONS: Array<{ value: TaskStatus | 'all'; label: string }> = [
 const BUTTON_TRANSITION = 'transition-[background-color,border-color,color,transform,box-shadow] duration-150';
 
 function ConnectorIcon({ type, size = 14 }: { type: string; size?: number }) {
-  const src = CONNECTOR_ICON_PATHS[type];
+  const src = getConnectorIconPath(type, size) ?? CONNECTOR_ICON_PATHS[type];
   if (src) {
     return <Image src={src} alt={type} width={size} height={size} className="flex-shrink-0" />;
   }

@@ -500,7 +500,14 @@ export function TaskMoveDialog({
                             }`}
                           >
                             {icon ? (
-                              <Image src={icon} alt={connector.type} width={16} height={16} className="shrink-0" />
+                              <Image
+                                src={icon}
+                                alt=""
+                                aria-hidden="true"
+                                width={16}
+                                height={16}
+                                className="shrink-0"
+                              />
                             ) : (
                               <div className="w-4 h-4 shrink-0 bg-[var(--surface-3)] rounded" />
                             )}

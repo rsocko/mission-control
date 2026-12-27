@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { getConnectorIconPath } from '@/lib/constants/colors';
 import { cn } from '@/lib/utils';
 
 const AGENT_ICONS = {
@@ -19,7 +20,13 @@ export function AgentAttribution({ agent, className }: AgentAttributionProps) {
         className,
       )}
     >
-      <Image src={AGENT_ICONS[agent]} alt="" width={18} height={18} aria-hidden="true" />
+      <Image
+        src={getConnectorIconPath('document-intelligence', 18) ?? AGENT_ICONS[agent]}
+        alt=""
+        width={18}
+        height={18}
+        aria-hidden="true"
+      />
       <span>Powered by</span>
       <strong className="font-semibold text-[var(--text-secondary)]">{agent}</strong>
     </span>

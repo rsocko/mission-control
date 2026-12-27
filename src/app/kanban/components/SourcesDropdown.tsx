@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import Image from 'next/image';
+import { getConnectorIconPath } from '@/lib/constants/colors';
 import { ChevronDown, List } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { dropdownVariants } from '@/lib/motion';
@@ -74,26 +75,29 @@ export function SourcesDropdown({
                   <div className="px-3 py-1 text-[12px] uppercase tracking-wider text-[var(--text-muted)] font-medium">
                     Sources
                   </div>
-                  {connectors.map(src => (
-                    <button
-                      key={src.id}
-                      onClick={() => onToggleSource(src.id)}
-                      className="w-full text-left px-3 py-1.5 text-sm flex items-center gap-2 hover:bg-[var(--surface-2)] text-[var(--text-secondary)]"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedSources.includes(src.id)}
-                        readOnly
-                        className="w-3.5 h-3.5 rounded border-[var(--border-strong)] text-blue-600 cursor-pointer"
-                      />
-                      {src.icon ? (
-                        <Image src={src.icon} alt={src.name} width={14} height={14} />
-                      ) : (
-                        <List size={14} className="text-[var(--text-muted)] flex-shrink-0" />
-                      )}
-                      <span>{src.name}</span>
-                    </button>
-                  ))}
+                  {connectors.map(src => {
+                    const icon = getConnectorIconPath(src.id, 14) ?? src.icon;
+                    return (
+                      <button
+                        key={src.id}
+                        onClick={() => onToggleSource(src.id)}
+                        className="w-full text-left px-3 py-1.5 text-sm flex items-center gap-2 hover:bg-[var(--surface-2)] text-[var(--text-secondary)]"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedSources.includes(src.id)}
+                          readOnly
+                          className="w-3.5 h-3.5 rounded border-[var(--border-strong)] text-blue-600 cursor-pointer"
+                        />
+                        {icon ? (
+                          <Image src={icon} alt={src.name} width={14} height={14} />
+                        ) : (
+                          <List size={14} className="text-[var(--text-muted)] flex-shrink-0" />
+                        )}
+                        <span>{src.name}</span>
+                      </button>
+                    );
+                  })}
                 </>
               )}
               {lists.length > 0 && (

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import Image from 'next/image';
 import { Calendar, Check, CheckSquare, ClipboardList, Flame, AlertCircle, Clock, Repeat, Ellipsis, Maximize2, Sparkles, Sun, GitBranch, LoaderCircle, Mic, Square } from 'lucide-react';
-import { CONNECTOR_ICON_PATHS, CONNECTOR_LABELS } from '@/lib/constants/colors';
+import { CONNECTOR_ICON_PATHS, CONNECTOR_LABELS, getConnectorIconPath } from '@/lib/constants/colors';
 import { cn } from '@/lib/utils';
 import { PRIORITY_OPTIONS, getEffortOptions, DEFAULT_EFFORT_MEASURE, getTaskPriorityVisual } from '@/lib/constants/task-formatting';
 import { dropdownVariants } from '@/lib/motion';
@@ -86,7 +86,7 @@ const LazyTaskDetailPanel = dynamic(
 );
 
 function ConnectorIconImg({ type, size = 14 }: { type: string; size?: number }) {
-  const src = CONNECTOR_ICON_PATHS[type];
+  const src = getConnectorIconPath(type, size) ?? CONNECTOR_ICON_PATHS[type];
   if (src) {
     return <Image src={src} alt={type} width={size} height={size} className="flex-shrink-0" />;
   }

@@ -12,10 +12,13 @@ import type {
   SyncStartEvent,
 } from '@/lib/sync/events';
 import { CONNECTOR_ICONS } from '@/types/dashboard';
+import { getConnectorIconPath } from '@/lib/constants/colors';
 
 /** Build a toast icon element for the given connector type */
 function connectorToastIcon(connectorId: string | null) {
-  const src = connectorId ? CONNECTOR_ICONS[connectorId] : undefined;
+  const src = connectorId
+    ? getConnectorIconPath(connectorId, 16) ?? CONNECTOR_ICONS[connectorId]
+    : undefined;
   if (!src) return undefined;
   return createElement('img', { src, alt: '', width: 16, height: 16, style: { borderRadius: 3 } });
 }

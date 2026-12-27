@@ -21,7 +21,7 @@ import {
   type MoveFieldMapping,
   type MovePreviewResponse,
 } from '@/lib/api/tasks';
-import { LOCAL_CONNECTOR_ICON_PATH } from '@/lib/constants/colors';
+import { getConnectorIconPath, LOCAL_CONNECTOR_ICON_PATH } from '@/lib/constants/colors';
 import { getConnectorDisplayName } from '@/lib/connectors/display-name';
 
 const CONNECTOR_ICONS: Record<string, string> = {
@@ -374,7 +374,7 @@ export function BulkMoveToSourceButton({ selectedTaskIds, onComplete }: BulkMove
                     <div className="space-y-2 max-h-72 overflow-y-auto">
                       {connectors.map((connector) => {
                         const isSelected = selectedConnector?.id === connector.id;
-                        const icon = CONNECTOR_ICONS[connector.type];
+                        const icon = getConnectorIconPath(connector.type, 16) ?? CONNECTOR_ICONS[connector.type];
                         return (
                           <div key={connector.id} className="rounded-xl border border-[var(--border)] overflow-hidden">
                             <button

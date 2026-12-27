@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import { motion } from 'motion/react';
 import { MapPin, AlertTriangle, Calendar, Clock, Repeat } from 'lucide-react';
-import { getTagPillStyle } from '@/lib/constants/colors';
+import { getConnectorIconPath, getTagPillStyle } from '@/lib/constants/colors';
 import { getTaskDisplayId } from '@/lib/utils/task-display-id';
 import { kanbanCard } from '@/lib/motion';
 import { SubtaskPill } from '@/components/ui/SubtaskPill';
@@ -106,7 +106,8 @@ export function KanbanCard({
                 </span>
               )}
               {showSources && (() => {
-                const src = CONNECTOR_BRAND_ICONS[task.connectorType];
+                const src = getConnectorIconPath(task.connectorType, 12)
+                  ?? CONNECTOR_BRAND_ICONS[task.connectorType];
                 if (src) {
                   return <Image src={src} alt={task.connectorType} width={12} height={12} className="shrink-0" />;
                 }

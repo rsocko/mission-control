@@ -30,6 +30,9 @@ export const LOCAL_CONNECTOR_ICON_PATH = '/icons/connectors/local.svg';
 export const PAPERCLIP_CONNECTOR_ICON_PATH = '/icons/connectors/paperclip.svg';
 export const PAPERCLIP_COMPACT_CONNECTOR_ICON_PATH = '/icons/connectors/paperclip-mark.svg';
 export const PAPERCLIP_COMPACT_ICON_MAX_SIZE = 18;
+export const OWL_ICON_PATH = '/icons/agents/owl.svg';
+export const OWL_COMPACT_ICON_PATH = '/icons/agents/owl-compact.svg';
+export const OWL_COMPACT_ICON_MAX_SIZE = 23;
 
 /** Icon paths for connector logos */
 export const CONNECTOR_ICON_PATHS: Record<string, string> = {
@@ -44,7 +47,7 @@ export const CONNECTOR_ICON_PATHS: Record<string, string> = {
   'scout': '/icons/connectors/scout.svg',
   'paperclip': PAPERCLIP_CONNECTOR_ICON_PATH,
   'rymessage': '/icons/connectors/rymessage.svg',
-  'document-intelligence': '/icons/agents/owl.svg',
+  'document-intelligence': OWL_ICON_PATH,
   'home-assistant': '/icons/connectors/home-assistant.svg',
   finance: '/icons/connectors/tyrion.svg',
   'finance-manager': '/icons/connectors/tyrion.svg',
@@ -53,6 +56,9 @@ export const CONNECTOR_ICON_PATHS: Record<string, string> = {
 };
 
 export function getConnectorIconPath(connectorType: string, size: number): string | undefined {
+  if (connectorType === 'document-intelligence' && size <= OWL_COMPACT_ICON_MAX_SIZE) {
+    return OWL_COMPACT_ICON_PATH;
+  }
   if (connectorType === 'paperclip' && size <= PAPERCLIP_COMPACT_ICON_MAX_SIZE) {
     return PAPERCLIP_COMPACT_CONNECTOR_ICON_PATH;
   }

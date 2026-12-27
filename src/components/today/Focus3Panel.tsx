@@ -35,7 +35,7 @@ import { Tooltip } from '@/components/ui/Tooltip';
 import { uiLogger } from '@/lib/client-logger';
 import { useViewMode } from '@/lib/hooks/useViewMode';
 import { useTodaySectionCollapsed } from './useTodaySectionCollapsed';
-import { LOCAL_CONNECTOR_ICON_PATH } from '@/lib/constants/colors';
+import { getConnectorIconPath, LOCAL_CONNECTOR_ICON_PATH } from '@/lib/constants/colors';
 import type { TaskEditPolicy } from '@/types';
 import { canEditTaskField, taskFieldBlockedReason } from '@/lib/tasks/client-edit-policy';
 import { getTaskPriorityVisual } from '@/lib/constants/task-formatting';
@@ -84,7 +84,7 @@ const CONNECTOR_ICONS: Record<string, string> = {
 };
 
 function ConnectorIcon({ type, size = 14 }: { type: string; size?: number }) {
-  const src = CONNECTOR_ICONS[type];
+  const src = getConnectorIconPath(type, size) ?? CONNECTOR_ICONS[type];
   if (!src) return <Square size={size} className="text-[var(--text-muted)]" />;
   return <Image src={src} alt={type} width={size} height={size} className="shrink-0" />;
 }

@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import { SOURCE_META } from '@/components/triage/types';
+import { getConnectorIconPath } from '@/lib/constants/colors';
 
 interface TriageSourceIconProps {
   source: string;
@@ -21,10 +22,13 @@ export function TriageSourceIcon({
   decorative = false,
 }: TriageSourceIconProps) {
   const meta = SOURCE_META[source] || SOURCE_META.web;
-  if (meta.iconPath) {
+  const iconPath = source === 'document-intelligence'
+    ? getConnectorIconPath(source, size) ?? meta.iconPath
+    : meta.iconPath;
+  if (iconPath) {
     return (
       <Image
-        src={meta.iconPath}
+        src={iconPath}
         alt={decorative ? '' : meta.label}
         width={size}
         height={size}

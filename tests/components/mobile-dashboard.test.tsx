@@ -7,7 +7,7 @@
  * Analytics/trends live in /insights.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 
 // Mock next/navigation
@@ -20,6 +20,10 @@ vi.mock('next/link', () => ({
   default: ({ children, href, ...props }: { children: React.ReactNode; href: string } & Record<string, unknown>) => (
     <a href={href} {...props}>{children}</a>
   ),
+}));
+
+vi.mock('@/components/routines/TodayRoutinesSection', () => ({
+  TodayRoutinesSection: () => <section aria-label="Routines">Routine actions</section>,
 }));
 
 // Mock motion/react
@@ -61,15 +65,24 @@ const MOCK_DASHBOARD_DATA = {
   computedAt: '2026-07-29T18:00:00Z',
 };
 
+const MOCK_DAY_ITEMS = [
+  { taskId: 'low', title: 'Low priority', priority: 'low', status: 'todo' },
+  { taskId: 'done', title: 'Finished task', priority: 'critical', status: 'done' },
+  { taskId: 'high', title: 'High priority', priority: 'high', status: 'in_progress' },
+  { taskId: 'critical', title: 'Critical priority', priority: 'critical', status: 'todo' },
+  { taskId: 'medium', title: 'Medium priority', priority: 'medium', status: 'todo' },
+  { taskId: 'cancelled', title: 'Cancelled task', priority: 'critical', status: 'cancelled' },
+];
+
 import { MobileDashboard } from '@/components/dashboard/mobile/MobileDashboard';
 
 describe('MobileDashboard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockFetch.mockResolvedValue({
+    mockFetch.mockImplementation((url: string) => Promise.resolve({
       ok: true,
-      json: () => Promise.resolve(MOCK_DASHBOARD_DATA),
-    });
+      json: () => Promise.resolve(url.startsWith('/api/my-day') ? { items: MOCK_DAY_ITEMS } : MOCK_DASHBOARD_DATA),
+    }));
   });
 
   it('renders loading skeleton initially', () => {
@@ -79,15 +92,46 @@ describe('MobileDashboard', () => {
     expect(skeletons.length).toBeGreaterThan(0);
   });
 
-  describe('F-83: Status snapshot (today summary)', () => {
-    it('renders today summary metrics', async () => {
+  describe('Immediate actions', () => {
+    it('shows the top three open My Day tasks in priority order and links to My Day', async () => {
       render(<MobileDashboard />);
-      await waitFor(() => {
-        expect(screen.getByText('Today')).toBeInTheDocument();
+      const link = await screen.findByRole('link', { name: /Critical priority.*Open My Day/i });
+      expect(link).toHaveAttribute('href', '/today');
+      expect(within(link).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'Critical prioritycritical', 'High priorityhigh', 'Medium prioritymedium',
+      ]);
+      expect(screen.queryByText('Finished task')).not.toBeInTheDocument();
+      expect(screen.queryByText('Cancelled task')).not.toBeInTheDocument();
+      expect(screen.queryByText('Low priority')).not.toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Routines' })).toBeInTheDocument();
+    });
+
+    it('provides a My Day action when there are no open tasks', async () => {
+      mockFetch.mockImplementation((url: string) => Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve(url.startsWith('/api/my-day') ? { items: [] } : MOCK_DASHBOARD_DATA),
+      }));
+      render(<MobileDashboard />);
+      expect(await screen.findByText('No open tasks in My Day.')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Open My Day/i })).toHaveAttribute('href', '/today');
+    });
+
+    it('allows retrying a failed task load without hiding other actions', async () => {
+      let failed = false;
+      mockFetch.mockImplementation((url: string) => {
+        if (url.startsWith('/api/my-day') && !failed) {
+          failed = true;
+          return Promise.resolve({ ok: false });
+        }
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(url.startsWith('/api/my-day') ? { items: MOCK_DAY_ITEMS } : MOCK_DASHBOARD_DATA),
+        });
       });
-      expect(screen.getByText('6 of 18 done')).toBeInTheDocument();
-      expect(screen.getByText((_, element) => element?.textContent === '2 in progress · 1 overdue')).toBeInTheDocument();
-      expect(screen.getByText('75%')).toBeInTheDocument();
+      render(<MobileDashboard />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+      expect(await screen.findByText('Critical priority')).toBeInTheDocument();
+      expect(screen.getByText('Review Inbox')).toBeInTheDocument();
     });
   });
 
@@ -185,7 +229,7 @@ describe('MobileDashboard', () => {
     it('does NOT render weekly trend chart', async () => {
       render(<MobileDashboard />);
       await waitFor(() => {
-        expect(screen.getByText('Today')).toBeInTheDocument();
+        expect(screen.getByText('Your priorities today')).toBeInTheDocument();
       });
       expect(screen.queryByText('This Week')).not.toBeInTheDocument();
       expect(screen.queryByText('Mon')).not.toBeInTheDocument();
@@ -194,7 +238,7 @@ describe('MobileDashboard', () => {
     it('does NOT render priority distribution chart', async () => {
       render(<MobileDashboard />);
       await waitFor(() => {
-        expect(screen.getByText('Today')).toBeInTheDocument();
+        expect(screen.getByText('Your priorities today')).toBeInTheDocument();
       });
       expect(screen.queryByText('Priority Distribution')).not.toBeInTheDocument();
     });
@@ -202,7 +246,7 @@ describe('MobileDashboard', () => {
     it('does NOT render streak counter', async () => {
       render(<MobileDashboard />);
       await waitFor(() => {
-        expect(screen.getByText('Today')).toBeInTheDocument();
+        expect(screen.getByText('Your priorities today')).toBeInTheDocument();
       });
       expect(screen.queryByText(/streak/i)).not.toBeInTheDocument();
     });

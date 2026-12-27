@@ -15,16 +15,11 @@ import {
   Grid2X2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { getLocalToday } from '@/lib/utils/client-date';
+import { isInactiveTaskStatus } from '@/lib/constants/task-formatting';
+import { TodayRoutinesSection } from '@/components/routines/TodayRoutinesSection';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
-
-interface TodayStats {
-  totalOpen: number;
-  completedToday: number;
-  inProgress: number;
-  overdue: number;
-  completionPct: number;
-}
 
 interface QueueCounts {
   triage: number;
@@ -40,7 +35,6 @@ interface RecentActivityItem {
 }
 
 interface MobileDashboardData {
-  today: TodayStats;
   queues: QueueCounts;
   recentActivity: RecentActivityItem[];
 }
@@ -76,24 +70,64 @@ function useMobileDashboardData() {
 
 // ─── Subcomponents ──────────────────────────────────────────────────────────
 
-/** F-83: Compact operational summary — today's status at a glance */
-function StatusSnapshot({ stats }: { stats: TodayStats }) {
+interface DayTask {
+  taskId: string;
+  title: string;
+  status: string;
+  priority: string;
+}
+
+const PRIORITY_ORDER: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3, none: 4 };
+
+function DayTasks() {
+  const [tasks, setTasks] = useState<DayTask[] | null>(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`/api/my-day?date=${getLocalToday()}`, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error('Failed to load tasks');
+        return response.json() as Promise<{ items: DayTask[] }>;
+      })
+      .then(({ items }) => {
+        setTasks(items.filter((item) => !isInactiveTaskStatus(item.status))
+          .sort((a, b) => (PRIORITY_ORDER[a.priority] ?? 4) - (PRIORITY_ORDER[b.priority] ?? 4))
+          .slice(0, 3));
+        setError(false);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError(true);
+      });
+    return () => controller.abort();
+  }, [attempt]);
+
   return (
-    <section className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-1)] px-4 py-3">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Today</span>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            <span className="font-semibold text-[var(--text-primary)]">{stats.inProgress}</span> in progress
-            <span aria-hidden="true"> · </span>
-            <span className="font-semibold text-red-400">{stats.overdue}</span> overdue
-          </p>
+    <section className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface-1)] p-4">
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Your priorities today</h2>
+      {error ? (
+        <div className="mt-2 flex items-center justify-between gap-3 text-sm text-[var(--text-secondary)]">
+          <span>Could not load My Day tasks.</span>
+          <button type="button" className="min-h-11 text-[var(--accent-400)]" onClick={() => { setError(false); setAttempt((value) => value + 1); }}>Retry</button>
         </div>
-        <div className="text-right">
-          <p className="text-base font-semibold tabular-nums text-emerald-400">{stats.completionPct}%</p>
-          <p className="text-xs text-[var(--text-muted)]">{stats.completedToday} of {stats.totalOpen + stats.completedToday} done</p>
-        </div>
-      </div>
+      ) : !tasks ? (
+        <p className="mt-2 text-sm text-[var(--text-muted)]">Loading tasks…</p>
+      ) : (
+        <Link href="/today" className="mt-2 block rounded-[var(--radius-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)]">
+          {tasks.length > 0 ? (
+            <ul className="divide-y divide-[var(--border-subtle)]">
+              {tasks.map((task) => (
+                <li key={task.taskId} className="flex min-h-11 items-center justify-between gap-3 text-sm text-[var(--text-primary)]">
+                  <span className="truncate">{task.title}</span>
+                  {task.priority !== 'none' && <span className="shrink-0 text-xs capitalize text-[var(--text-muted)]">{task.priority}</span>}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="py-2 text-sm text-[var(--text-secondary)]">No open tasks in My Day.</p>}
+          <span className="flex min-h-11 items-center gap-1 text-sm font-medium text-[var(--accent-400)]">Open My Day <ChevronRight size={14} /></span>
+        </Link>
+      )}
     </section>
   );
 }
@@ -281,7 +315,7 @@ function MobileDashboardSkeleton() {
  *
  * Philosophy: "What should I go DO right now?"
  * - Action queues (things that need attention — triage, sort, overdue)
- * - Compact status snapshot
+ * - Priority tasks and routine check-off
  * - Secondary navigation strip
  * - Recent wins (lightweight momentum, not analytics)
  *
@@ -304,7 +338,8 @@ export function MobileDashboard() {
   return (
     <div className="space-y-3 pb-20">
       <ActionQueues queues={data.queues} />
-      <StatusSnapshot stats={data.today} />
+      <DayTasks />
+      <TodayRoutinesSection />
       <GoTo />
       <RecentWins items={data.recentActivity} />
     </div>

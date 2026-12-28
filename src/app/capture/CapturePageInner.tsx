@@ -609,10 +609,10 @@ export default function CapturePageInner() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] sm:items-start">
+          <div>
             <label
               htmlFor="capture-title"
-              className="mb-1 text-xs font-medium text-[var(--text-secondary)] sm:col-start-1 sm:row-start-1"
+              className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
             >
               Task or note
             </label>
@@ -623,29 +623,25 @@ export default function CapturePageInner() {
               onChange={(e) => setTitle(e.target.value)}
               placeholder="What's on your mind?"
               autoFocus
-              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-4 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)] transition-colors focus:border-[var(--accent)] sm:col-span-2 sm:row-start-2"
-            />
-            <VoiceButton
-              onTranscript={handleVoiceTranscript}
-              className="mt-2 sm:col-start-2 sm:row-start-1 sm:ml-2 sm:mt-0"
+              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-4 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)] transition-colors focus:border-[var(--accent)]"
             />
           </div>
 
           <div>
-            <label className="text-xs font-medium text-[var(--text-secondary)] mb-1 block">
-              Image (optional)
-            </label>
-            <ImageCaptureButton
-              file={image}
-              disabled={saving}
-              error={imageError}
-              onSelect={handleImageSelect}
-              onRemove={() => {
-                setImage(null);
-                setImageError(null);
-                setUploadProgress(0);
-              }}
-            />
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2" role="group" aria-label="Capture methods">
+              <VoiceButton onTranscript={handleVoiceTranscript} toolbar />
+              <ImageCaptureButton
+                file={image}
+                disabled={saving}
+                error={imageError}
+                onSelect={handleImageSelect}
+                onRemove={() => {
+                  setImage(null);
+                  setImageError(null);
+                  setUploadProgress(0);
+                }}
+              />
+            </div>
             {saving && image && uploadProgress > 0 && (
               <div className="mt-2" aria-live="polite">
                 <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-2)]">

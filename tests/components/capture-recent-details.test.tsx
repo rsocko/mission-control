@@ -16,8 +16,8 @@ vi.mock('@/lib/hooks/useOfflineQueue', () => ({
 }));
 
 vi.mock('@/components/capture/VoiceButton', () => ({
-  VoiceButton: ({ className }: { className?: string }) => (
-    <button type="button" className={className}>Voice</button>
+  VoiceButton: ({ toolbar }: { toolbar?: boolean }) => (
+    <button type="button" className={toolbar ? 'col-start-1 row-start-1' : undefined}>Voice</button>
   ),
 }));
 
@@ -114,27 +114,42 @@ describe('recent capture task details', () => {
 });
 
 describe('mobile capture controls', () => {
-  it('places the voice control after the title field on mobile', () => {
+  it('places voice, camera, and photo controls in one row after the title', () => {
     render(<CapturePageInner />);
 
     const titleInput = screen.getByLabelText('Task or note');
     const voiceButton = screen.getByRole('button', { name: 'Voice' });
-    const controlGroup = titleInput.parentElement;
+    const cameraButton = screen.getByRole('button', { name: 'Take a photo' });
+    const photoButton = screen.getByRole('button', { name: 'Choose an image' });
+    const controlGroup = screen.getByRole('group', { name: 'Capture methods' });
 
-    expect(controlGroup).toHaveClass(
-      'grid',
-      'grid-cols-1',
-      'sm:grid-cols-[1fr_auto]',
-      'sm:items-start',
-    );
+    expect(controlGroup).toHaveClass('grid', 'grid-cols-[auto_minmax(0,1fr)]');
     expect(titleInput.compareDocumentPosition(voiceButton) & Node.DOCUMENT_POSITION_FOLLOWING)
       .toBeTruthy();
-    expect(titleInput).toHaveClass('sm:col-span-2', 'sm:row-start-2');
-    expect(voiceButton).toHaveClass(
-      'mt-2',
-      'sm:col-start-2',
-      'sm:row-start-1',
-      'sm:mt-0',
-    );
+    expect(voiceButton).toHaveClass('row-start-1');
+    expect(cameraButton.parentElement).toBe(photoButton.parentElement);
+    expect(cameraButton.parentElement).toHaveClass('row-start-1');
+    expect(controlGroup).toContainElement(voiceButton);
+    expect(controlGroup).toContainElement(cameraButton);
+  });
+
+  it('keeps camera and photo selection independent and displays image errors below the controls', () => {
+    const { container } = render(<CapturePageInner />);
+    const inputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
+    const cameraClick = vi.spyOn(inputs[0], 'click');
+    const pickerClick = vi.spyOn(inputs[1], 'click');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Take a photo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose an image' }));
+    expect(cameraClick).toHaveBeenCalledOnce();
+    expect(pickerClick).toHaveBeenCalledOnce();
+    expect(inputs[0]).toHaveAttribute('capture', 'environment');
+    expect(inputs[1]).not.toHaveAttribute('capture');
+
+    fireEvent.change(inputs[1], {
+      target: { files: [new File(['invalid'], 'invalid.txt', { type: 'text/plain' })] },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a JPEG, PNG, WebP, or HEIC image.');
+    expect(screen.getByRole('alert')).toHaveClass('col-span-full', 'row-start-4');
   });
 });

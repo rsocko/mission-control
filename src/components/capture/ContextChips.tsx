@@ -1,20 +1,22 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Folder, Zap, Calendar, AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, CalendarDays, Flag, Sun } from 'lucide-react';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { getTaskPriorityVisual, TASK_PRIORITY_VISUALS } from '@/lib/constants/task-formatting';
 import { cn } from '@/lib/utils';
+import type { TaskPriority } from '@/types';
 
 export interface CaptureContext {
-  projectId?: string;
-  energyLevel?: 'high' | 'medium' | 'low';
+  priority: TaskPriority;
   dueDate?: 'today' | 'tomorrow' | 'this_week';
+  addToMyDay: boolean;
   needsTriage: boolean;
-}
-
-interface Project {
-  id: string;
-  name: string;
-  color: string;
 }
 
 interface ContextChipsProps {
@@ -23,160 +25,125 @@ interface ContextChipsProps {
   className?: string;
 }
 
-const ENERGY_LEVELS = [
-  { value: 'high' as const, label: 'High', color: 'text-green-500' },
-  { value: 'medium' as const, label: 'Med', color: 'text-yellow-500' },
-  { value: 'low' as const, label: 'Low', color: 'text-orange-500' },
-];
-
+const PRIORITIES: TaskPriority[] = ['none', 'low', 'medium', 'high', 'critical'];
 const DUE_DATES = [
-  { value: 'today' as const, label: 'Today' },
-  { value: 'tomorrow' as const, label: 'Tomorrow' },
-  { value: 'this_week' as const, label: 'This week' },
-];
+  { value: 'today', label: 'Today' },
+  { value: 'tomorrow', label: 'Tomorrow' },
+  { value: 'this_week', label: 'This week' },
+] as const;
+
+const triggerClassName = [
+  'h-11 min-h-[44px] w-full justify-start rounded-lg border px-3 text-sm font-medium',
+  'bg-[var(--surface-1)] text-[var(--text-secondary)]',
+  'hover:border-[var(--border-strong)] hover:bg-[var(--surface-2)]',
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)]',
+  'focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-0)]',
+].join(' ');
+
+const neutralTriggerClassName = 'border-[var(--border)]';
 
 export function ContextChips({ value, onChange, className }: ContextChipsProps) {
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [showProjectPicker, setShowProjectPicker] = useState(false);
-  const [showEnergyPicker, setShowEnergyPicker] = useState(false);
-  const [showDuePicker, setShowDuePicker] = useState(false);
-
-  useEffect(() => {
-    fetch('/api/hub-projects')
-      .then(r => r.ok ? r.json() : { projects: [] })
-      .then(data => {
-        const list = data?.projects ?? data;
-        setProjects(Array.isArray(list) ? list : []);
-      })
-      .catch(() => {});
-  }, []);
-
-  const selectedProject = projects.find(p => p.id === value.projectId);
+  const selectedPriority = getTaskPriorityVisual(value.priority);
 
   return (
-    <div className={cn('flex flex-wrap gap-2', className)}>
-      {/* Project chip */}
-      <div className="relative">
-        <button
-          type="button"
-          onClick={() => { setShowProjectPicker(!showProjectPicker); setShowEnergyPicker(false); setShowDuePicker(false); }}
-          aria-expanded={showProjectPicker}
-          aria-haspopup="listbox"
+    <div
+      role="group"
+      aria-label="Task attributes"
+      className={cn('grid grid-cols-2 gap-2 sm:flex sm:flex-wrap', className)}
+    >
+      <button
+        type="button"
+        onClick={() => onChange({ ...value, addToMyDay: !value.addToMyDay })}
+        aria-label={value.addToMyDay ? 'Remove from My Day' : 'Add to My Day'}
+        aria-pressed={value.addToMyDay}
+        className={cn(
+          'flex h-11 min-h-[44px] w-full items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)]',
+          'focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-0)] sm:w-auto',
+          value.addToMyDay
+            ? 'border-amber-400/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/15'
+            : 'border-[var(--border)] bg-[var(--surface-1)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-2)]',
+        )}
+      >
+        <Sun size={16} className={value.addToMyDay ? 'text-amber-300' : 'text-[var(--text-tertiary)]'} />
+        My Day
+      </button>
+
+      <Select
+        value={value.priority}
+        onValueChange={(priority) => {
+          const selectedPriority = PRIORITIES.find((option) => option === priority);
+          if (selectedPriority) onChange({ ...value, priority: selectedPriority });
+        }}
+      >
+        <SelectTrigger
+          aria-label="Task priority"
           className={cn(
+            triggerClassName,
+            value.priority === 'none'
+              ? neutralTriggerClassName
+              : selectedPriority.badgeClass,
+            'sm:w-auto sm:min-w-36',
           )}
         >
-          <Folder size={12} />
-          {selectedProject ? selectedProject.name : 'Project'}
-          {value.projectId && (
-            <X
-              size={10}
-              className="ml-0.5 hover:text-[var(--error)]"
-              onClick={(e) => { e.stopPropagation(); onChange({ ...value, projectId: undefined }); }}
-            />
-          )}
-        </button>
-        {showProjectPicker && projects.length > 0 && (
-          <div className="absolute top-full mt-1 left-0 z-50 min-w-[160px] rounded-lg border border-[var(--border)] bg-[var(--surface-1)] shadow-lg py-1 max-h-[200px] overflow-y-auto">
-            {projects.map(p => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => { onChange({ ...value, projectId: p.id }); setShowProjectPicker(false); }}
-                className="w-full text-left px-3 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--surface-2)] flex items-center gap-2"
-              >
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.color }} />
-                {p.name}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+          <Flag size={16} className={selectedPriority.textClass} />
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {PRIORITIES.map((priority) => {
+            const visual = TASK_PRIORITY_VISUALS[priority];
+            return (
+              <SelectItem key={priority} value={priority} className={visual.textClass}>
+                <span className={cn('mr-2 inline-block size-2 rounded-full', visual.dotClass)} aria-hidden="true" />
+                {priority === 'none' ? 'No priority' : `${visual.shortLabel} · ${visual.label}`}
+              </SelectItem>
+            );
+          })}
+        </SelectContent>
+      </Select>
 
-      {/* Energy chip */}
-      <div className="relative">
-        <button
-          type="button"
-          onClick={() => { setShowEnergyPicker(!showEnergyPicker); setShowProjectPicker(false); setShowDuePicker(false); }}
-          aria-expanded={showEnergyPicker}
-          aria-haspopup="listbox"
+      <Select
+        value={value.dueDate ?? 'none'}
+        onValueChange={(dueDate) => {
+          const selectedDate = DUE_DATES.find((option) => option.value === dueDate)?.value;
+          onChange({ ...value, dueDate: dueDate === 'none' ? undefined : selectedDate });
+        }}
+      >
+        <SelectTrigger
+          aria-label="Due date"
           className={cn(
+            triggerClassName,
+            value.dueDate
+              ? 'border-[var(--accent)]/50 bg-[var(--accent-muted)] text-[var(--text-primary)]'
+              : neutralTriggerClassName,
+            'sm:w-auto sm:min-w-32',
           )}
         >
-          <Zap size={12} />
-          {value.energyLevel ? ENERGY_LEVELS.find(e => e.value === value.energyLevel)?.label : 'Energy'}
-          {value.energyLevel && (
-            <X
-              size={10}
-              className="ml-0.5 hover:text-[var(--error)]"
-              onClick={(e) => { e.stopPropagation(); onChange({ ...value, energyLevel: undefined }); }}
-            />
-          )}
-        </button>
-        {showEnergyPicker && (
-          <div className="absolute top-full mt-1 left-0 z-50 min-w-[100px] rounded-lg border border-[var(--border)] bg-[var(--surface-1)] shadow-lg py-1">
-            {ENERGY_LEVELS.map(e => (
-              <button
-                key={e.value}
-                type="button"
-                onClick={() => { onChange({ ...value, energyLevel: e.value }); setShowEnergyPicker(false); }}
-                className={cn('w-full text-left px-3 py-1.5 text-xs hover:bg-[var(--surface-2)]', e.color)}
-              >
-                {e.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+          <CalendarDays size={16} className={value.dueDate ? 'text-[var(--accent-soft)]' : 'text-[var(--text-tertiary)]'} />
+          <SelectValue placeholder="Due date" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="none">No due date</SelectItem>
+          {DUE_DATES.map((date) => (
+            <SelectItem key={date.value} value={date.value}>{date.label}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
-      {/* Due date chip */}
-      <div className="relative">
-        <button
-          type="button"
-          onClick={() => { setShowDuePicker(!showDuePicker); setShowProjectPicker(false); setShowEnergyPicker(false); }}
-          aria-expanded={showDuePicker}
-          aria-haspopup="listbox"
-          className={cn(
-          )}
-        >
-          <Calendar size={12} />
-          {value.dueDate ? DUE_DATES.find(d => d.value === value.dueDate)?.label : 'Due'}
-          {value.dueDate && (
-            <X
-              size={10}
-              className="ml-0.5 hover:text-[var(--error)]"
-              onClick={(e) => { e.stopPropagation(); onChange({ ...value, dueDate: undefined }); }}
-            />
-          )}
-        </button>
-        {showDuePicker && (
-          <div className="absolute top-full mt-1 left-0 z-50 min-w-[110px] rounded-lg border border-[var(--border)] bg-[var(--surface-1)] shadow-lg py-1">
-            {DUE_DATES.map(d => (
-              <button
-                key={d.value}
-                type="button"
-                onClick={() => { onChange({ ...value, dueDate: d.value }); setShowDuePicker(false); }}
-                className="w-full text-left px-3 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--surface-2)]"
-              >
-                {d.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Needs triage toggle */}
       <button
         type="button"
         onClick={() => onChange({ ...value, needsTriage: !value.needsTriage })}
-        className={cn(
-          'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors border',
-          value.needsTriage
-            ? 'bg-orange-500/10 text-orange-500 border-orange-500/30'
-            : 'bg-[var(--surface-2)] text-[var(--text-tertiary)] border-[var(--border)] hover:text-[var(--text-secondary)]'
-        )}
         aria-pressed={value.needsTriage}
+        className={cn(
+          'flex h-11 min-h-[44px] w-full items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)]',
+          'focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-0)] sm:w-auto',
+          value.needsTriage
+            ? 'border-orange-500/40 bg-orange-500/10 text-orange-300 hover:bg-orange-500/15'
+            : 'border-[var(--border)] bg-[var(--surface-1)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-2)]',
+        )}
       >
-        <AlertTriangle size={12} />
+        <AlertTriangle size={16} className={value.needsTriage ? 'text-orange-300' : 'text-[var(--text-tertiary)]'} />
         Triage
       </button>
     </div>

@@ -12,6 +12,8 @@ import type { TaskDetailMetadata, TaskDetailMode } from './task-detail-types';
 
 export interface TaskDocumentPreviewSectionProps {
   taskId: string;
+  /** Upstream ID, used to point older OWL queue links at this action */
+  sourceId?: string;
   mode: TaskDetailMode;
   connectorType: string;
   metadata: TaskDetailMetadata;
@@ -111,6 +113,7 @@ function DocumentPreviewPlaceholder({ title, fillAvailableSpace }: { title: stri
 
 export function TaskDocumentPreviewSection({
   taskId,
+  sourceId,
   mode,
   connectorType,
   metadata,
@@ -138,7 +141,7 @@ export function TaskDocumentPreviewSection({
   const canEmbed = previewType === 'pdf'
     || previewType === 'iframe'
     || previewType === 'image';
-  const owlUrl = normalizeDocHubUrl(metadata.docHubDocumentUrl || metadata.docHubUrl);
+  const owlUrl = normalizeDocHubUrl(metadata.docHubDocumentUrl || metadata.docHubUrl, sourceId);
   const paperlessLabel = (metadata.previewLabel || 'Open in Paperless-ngx')
     .replace(/^View in /, 'Open in ');
   const formattedDueDate = dueDate

@@ -1247,6 +1247,7 @@ export function TaskDetailPanel({
 
         <TaskDocumentPreviewSection
           taskId={taskId}
+          sourceId={task.sourceId ?? undefined}
           mode={mode}
           connectorType={task.connectorType}
           metadata={parsedMetadata}
@@ -1256,6 +1257,7 @@ export function TaskDetailPanel({
             <OwlTaskActions
               key={`${task.id}:${parsedMetadata.owlUpdatedAt || task.updatedAt}`}
               taskId={task.id}
+              sourceId={task.sourceId ?? undefined}
               metadata={parsedMetadata}
               snoozedUntil={task.snoozedUntil}
               onTaskUpdate={(update) => {

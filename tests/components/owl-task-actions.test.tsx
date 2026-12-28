@@ -292,6 +292,20 @@ describe('OWL task lifecycle controls', () => {
     ));
   });
 
+  it('points an older OWL queue link at this action', () => {
+    render(
+      <OwlTaskActions
+        taskId="task-1"
+        sourceId="731"
+        metadata={{ docHubUrl: 'https://owl.example/#/action-queue' }}
+        onTaskUpdate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('link', { name: /Review\/correct in OWL/i }))
+      .toHaveAttribute('href', 'https://owl.example/#/actions/731');
+  });
+
   it('does not offer payment confirmation for pending evidence', () => {
     render(
       <OwlTaskActions

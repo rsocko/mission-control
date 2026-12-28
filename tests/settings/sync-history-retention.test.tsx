@@ -27,8 +27,7 @@ describe('Sync History retained items', () => {
     window.history.replaceState({}, '', '/settings/sync-history');
   });
 
-  it('shows OWL action IDs without labeling local or other connector IDs as OWL actions', async () => {
-    const makeEntry = (connectorId: string, details: object[]) => ({
+  it('shows OWL action IDs without labeling local or other connector IDs as OWL actions', async () => {    const makeEntry = (connectorId: string, details: object[]) => ({
       id: `log-${connectorId}`,
       connectorId,
       success: true,
@@ -47,6 +46,7 @@ describe('Sync History retained items', () => {
       history: [
         makeEntry('doc-1', [
           { action: 'added', taskTitle: 'Invoice', taskSourceId: 'act-123' },
+          { action: 'added', taskTitle: 'Statement', taskSourceId: '731' },
           { action: 'added', taskTitle: 'Local item', taskSourceId: 'local:123' },
           { action: 'added', taskTitle: 'Legacy item', taskSourceId: '' },
         ]),
@@ -69,15 +69,24 @@ describe('Sync History retained items', () => {
       deletedAt: null,
     };
     render(<SyncHistorySection connectors={[
-      { ...connector, id: 'doc-1', type: 'document-intelligence', name: 'OWL' },
+      {
+        ...connector,
+        id: 'doc-1',
+        type: 'document-intelligence',
+        name: 'OWL',
+        settings: { baseUrl: 'https://owl.example/' },
+      },
       { ...connector, id: 'github-1', type: 'github-issues', name: 'GitHub' },
     ]} />);
 
     fireEvent.click(await screen.findByRole('button', { name: /OWL/i }));
     fireEvent.click(screen.getByRole('button', { name: /GitHub/i }));
 
-    expect(screen.getByText('act-123')).toBeInTheDocument();
-    expect(screen.getAllByText(/OWL action ID:/)).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Open OWL action 731 (new tab)' }))
+      .toHaveAttribute('href', 'https://owl.example/#/actions/731');
+    // IDs that OWL cannot route stay as plain text.
+    expect(screen.getByText('act-123').closest('a')).toBeNull();
+    expect(screen.getAllByText(/OWL action ID:/)).toHaveLength(2);
     expect(screen.queryByText('local:123')).not.toBeInTheDocument();
     expect(screen.queryByText('owner/repo:42')).not.toBeInTheDocument();
   });

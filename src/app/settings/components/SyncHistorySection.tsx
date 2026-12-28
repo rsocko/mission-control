@@ -18,6 +18,7 @@ import type {
 } from './types';
 import { getConnectorDisplayName } from './types';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { buildOwlActionUrl } from '@/lib/connectors/document-intelligence/doc-hub-links';
 import { TaskDetailPanel } from '@/components/task-detail/TaskDetailPanel';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { useHistoryParamSelection } from '@/lib/hooks/useHistoryParamSelection';
@@ -407,11 +408,31 @@ function getConfirmationCopy(action: RetentionResolution, count: number) {
   }
 }
 
+/** Links an OWL action ID to that action when the connector has a browser URL. */
+function OwlActionId({ baseUrl, actionId }: { baseUrl: unknown; actionId: string }) {
+  const url = buildOwlActionUrl(baseUrl, actionId);
+  if (!url) return <span className="font-mono">{actionId}</span>;
+
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Open OWL action ${actionId} (new tab)`}
+      className="inline-flex items-center gap-1 rounded font-mono text-[var(--accent-300)] underline underline-offset-2 hover:text-[var(--accent-200)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-400)]"
+    >
+      {actionId}
+      <ExternalLink size={11} aria-hidden="true" />
+    </a>
+  );
+}
+
 /** Expanded detail panel with clickable KPI cards and paginated audit trail */
-function DetailPanel({ entry, auditDetails, connectorType, connectorCapabilities, pushed, formatDuration, handleRetry, errors, hasErrors, onResolutionRecorded, onOpenDetail }: {
+function DetailPanel({ entry, auditDetails, connectorType, connectorBaseUrl, connectorCapabilities, pushed, formatDuration, handleRetry, errors, hasErrors, onResolutionRecorded, onOpenDetail }: {
   entry: SyncLogEntry;
   auditDetails: SyncAuditDetail[];
   connectorType?: string;
+  connectorBaseUrl?: unknown;
   connectorCapabilities: ConnectorConfig['capabilities'];
   pushed: number;
   formatDuration: (ms: number | null) => string | null;
@@ -819,7 +840,8 @@ function DetailPanel({ entry, auditDetails, connectorType, connectorCapabilities
                       && detail.taskSourceId
                       && !detail.taskSourceId.startsWith('local:') && (
                       <div className="mt-1 break-all text-[var(--text-secondary)]">
-                        OWL action ID: <span className="font-mono">{detail.taskSourceId}</span>
+                        OWL action ID:{' '}
+                        <OwlActionId baseUrl={connectorBaseUrl} actionId={detail.taskSourceId} />
                       </div>
                     )}
                   </div>
@@ -1592,6 +1614,7 @@ function SyncHistorySection({ connectors }: { connectors: ConnectorConfig[] }) {
                           entry={entry}
                           auditDetails={auditDetails}
                           connectorType={connectors.find((connector) => connector.id === entry.connectorId)?.type}
+                          connectorBaseUrl={connectors.find((connector) => connector.id === entry.connectorId)?.settings?.baseUrl}
                           connectorCapabilities={connectors.find((connector) => connector.id === entry.connectorId)?.capabilities ?? {}}
                           pushed={pushed}
                           formatDuration={formatDuration}

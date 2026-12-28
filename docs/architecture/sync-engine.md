@@ -204,7 +204,11 @@ requires the repository-standard table rebuild because SQLite cannot safely
 preserve every table invariant with a portable `DROP COLUMN`.
 
 Expanded OWL sync history shows the upstream action ID for task-level details
-when available. Local-only IDs are not presented as OWL action IDs.
+when available. Local-only IDs are not presented as OWL action IDs. When the
+connector's `settings.baseUrl` is an HTTP(S) URL, a numeric action ID links to
+`#/actions/{id}` on that OWL instance; otherwise it is plain text. Task action
+links use the same route, and older stored `#/action-queue` task links are
+pointed at the task's action when displayed. Document links are unchanged.
 
 The worker defaults to one job at a time. PostgreSQL deployments can increase
 `MC_SYNC_WORKER_CONCURRENCY` for bounded parallel execution across different

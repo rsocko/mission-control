@@ -2,7 +2,7 @@
  * Deep link URL generation for the OWL frontend.
  *
  * OWL frontend routes use a HashRouter:
- *   /#/action-queue              – action queue
+ *   /#/actions/{action_id}       – one action, shown with its document or review item
  *   /#/eob?tab=unmatched         – unmatched EOB queue
  *   /#/statements                – statement tracker
  *   /#/metadata/{doc_id}         – document metadata detail
@@ -23,7 +23,10 @@ const LEGACY_ROUTE_MAPPINGS: Array<{
   pattern: RegExp;
   buildHash: (match: RegExpMatchArray) => string;
 }> = [
-  { pattern: /\/admin\/actions\/[^/]+$/, buildHash: () => '#/action-queue' },
+  {
+    pattern: /\/admin\/actions\/([^/]+)$/,
+    buildHash: (match) => `#/actions/${match[1]}`,
+  },
   { pattern: /\/admin\/eob\/[^/]+$/, buildHash: () => '#/eob?tab=unmatched' },
   { pattern: /\/admin\/statements$/, buildHash: () => '#/statements' },
   {
@@ -32,15 +35,27 @@ const LEGACY_ROUTE_MAPPINGS: Array<{
   },
 ];
 
+// OWL's action route only accepts positive integer IDs.
+const OWL_ACTION_ID = /^[1-9]\d*$/;
+
 /**
  * Upgrade deep links persisted before OWL moved from server-rendered admin
- * pages to its HashRouter frontend.
+ * pages to its HashRouter frontend. When the action ID is known, persisted
+ * links to the general action queue are also pointed at that action.
  */
-export function normalizeDocHubUrl(value: string | undefined): string | undefined {
+export function normalizeDocHubUrl(
+  value: string | undefined,
+  actionId?: string,
+): string | undefined {
   if (!value) return undefined;
 
   try {
     const url = new URL(value);
+    if (url.hash === '#/action-queue' && actionId && OWL_ACTION_ID.test(actionId)) {
+      url.hash = `#/actions/${actionId}`;
+      return url.toString();
+    }
+
     for (const mapping of LEGACY_ROUTE_MAPPINGS) {
       const match = url.pathname.match(mapping.pattern);
       if (!match) continue;
@@ -72,7 +87,7 @@ export function buildDocHubUrl(options: DocHubLinkOptions): string | null {
   switch (type) {
     case 'action':
       if (!id) return null;
-      return `${cleanBase}/#/action-queue`;
+      return `${cleanBase}/#/actions/${encodeURIComponent(String(id))}`;
     case 'eob':
       if (!id) return null;
       return `${cleanBase}/#/eob?tab=unmatched`;
@@ -83,6 +98,26 @@ export function buildDocHubUrl(options: DocHubLinkOptions): string | null {
       return `${cleanBase}/#/metadata/${encodeURIComponent(String(id))}`;
     default:
       return null;
+  }
+}
+
+/**
+ * Build a browser link to one OWL action from a connector's configured base URL.
+ * Returns null unless the base is an http(s) URL and the ID is one OWL can route.
+ */
+export function buildOwlActionUrl(baseUrl: unknown, actionId: string): string | null {
+  if (typeof baseUrl !== 'string' || !OWL_ACTION_ID.test(actionId)) return null;
+
+  try {
+    const url = new URL(baseUrl);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    url.username = '';
+    url.password = '';
+    url.search = '';
+    url.hash = '';
+    return buildDocHubUrl({ baseUrl: url.toString(), type: 'action', id: actionId });
+  } catch {
+    return null;
   }
 }
 

@@ -21,8 +21,9 @@ import {
   DEFAULT_CAPTURE_IMAGE_MAX_BYTES,
   isCaptureImageMimeType,
 } from '@/lib/capture-image';
-import { OfflineImageQueueLimitError } from '@/lib/offline-queue';
+import { OfflineImageQueueLimitError, type PendingCaptureTaskAttributes } from '@/lib/offline-queue';
 import { useHistoryParamSelection } from '@/lib/hooks/useHistoryParamSelection';
+import { getLocalToday } from '@/lib/utils/client-date';
 
 class ImageUploadHttpError extends Error {}
 
@@ -183,6 +184,22 @@ function resolveDueDate(due: 'today' | 'tomorrow' | 'this_week' | undefined): st
   }
 }
 
+function buildCaptureTaskAttributes(context: CaptureContext): PendingCaptureTaskAttributes {
+  return {
+    priority: context.priority,
+    dueDate: resolveDueDate(context.dueDate),
+    tagSlugs: context.needsTriage ? ['needs-triage'] : undefined,
+    addToMyDay: context.addToMyDay,
+    myDayDate: context.addToMyDay ? getLocalToday() : undefined,
+  };
+}
+
+const DEFAULT_CAPTURE_CONTEXT: CaptureContext = {
+  priority: 'none',
+  addToMyDay: false,
+  needsTriage: true,
+};
+
 export default function CapturePageInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -197,9 +214,7 @@ export default function CapturePageInner() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [isShared, setIsShared] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useHistoryParamSelection('taskId');
-  const [context, setContext] = useState<CaptureContext>({
-    needsTriage: true,
-  });
+  const [context, setContext] = useState<CaptureContext>(DEFAULT_CAPTURE_CONTEXT);
   const { enqueue, enqueueImage, sync } = useOfflineQueue();
 
   const [defaultDest, setDefaultDest] = useState<CaptureDestination>({ connectorType: 'local' });
@@ -455,6 +470,8 @@ export default function CapturePageInner() {
     if (!title.trim() && !image) return;
     if (!image && destinationsLoading) return;
 
+    const taskIdempotencyKey = image ? undefined : crypto.randomUUID();
+    const taskAttributes = buildCaptureTaskAttributes(context);
     setSaving(true);
     setImageError(null);
     const imageRequestId = image ? `capture-${crypto.randomUUID()}` : undefined;
@@ -473,7 +490,13 @@ export default function CapturePageInner() {
             size: image.size,
           }, imageRequestId);
         } else {
-          await enqueue(captureTitle, notes.trim() || undefined, defaultDest);
+          await enqueue(
+            captureTitle,
+            notes.trim() || undefined,
+            defaultDest,
+            taskAttributes,
+            taskIdempotencyKey,
+          );
         }
         toast.success('Saved offline — will sync when connected');
         setTitle('');
@@ -481,7 +504,7 @@ export default function CapturePageInner() {
         setImage(null);
         setUploadProgress(0);
         setIsShared(false);
-        setContext({ needsTriage: true });
+        setContext(DEFAULT_CAPTURE_CONTEXT);
         setRefreshKey(k => k + 1);
         window.dispatchEvent(new CustomEvent('mission-control:task-added'));
         return;
@@ -502,7 +525,7 @@ export default function CapturePageInner() {
         setUploadProgress(0);
         setCapturedImageUrl(uploaded.imageUrl);
         setIsShared(false);
-        setContext({ needsTriage: true });
+        setContext(DEFAULT_CAPTURE_CONTEXT);
         setRefreshKey(k => k + 1);
         return;
       }
@@ -511,7 +534,10 @@ export default function CapturePageInner() {
         title: title.trim(),
         description: notes.trim() || undefined,
         status: 'todo',
-        dueDate: resolveDueDate(context.dueDate),
+        priority: context.priority,
+        dueDate: taskAttributes.dueDate,
+        tagSlugs: taskAttributes.tagSlugs,
+        idempotencyKey: taskIdempotencyKey,
       };
 
       if (defaultDest.connectorType !== 'local') {
@@ -523,29 +549,39 @@ export default function CapturePageInner() {
         }
       }
 
-      if (context.projectId) {
-        body.projectIds = [context.projectId];
-      }
-
-      if (context.energyLevel) {
-        body.tagSlugs = [`energy-${context.energyLevel}`];
-      }
-
-      if (context.needsTriage) {
-        body.tagSlugs = [...((body.tagSlugs as string[]) || []), 'needs-triage'];
-      }
-
       const res = await fetch('/api/tasks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
       if (!res.ok) throw new Error('Failed to save');
-      toast.success('Captured!');
+      let myDayAddFailed = false;
+      if (context.addToMyDay) {
+        try {
+          const task = await res.json() as { id?: unknown };
+          if (typeof task.id !== 'string' || !task.id) {
+            throw new Error('Task response did not include an ID');
+          }
+          const myDayResponse = await fetch('/api/my-day', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ taskId: task.id, date: taskAttributes.myDayDate }),
+          });
+          if (!myDayResponse.ok) throw new Error(`HTTP ${myDayResponse.status}`);
+        } catch (error) {
+          console.error('Failed to add captured task to My Day:', error);
+          myDayAddFailed = true;
+        }
+      }
+      if (myDayAddFailed) {
+        toast.error('Captured, but could not add it to My Day. Open the task to retry.');
+      } else {
+        toast.success('Captured!');
+      }
       setTitle('');
       setNotes('');
       setIsShared(false);
-      setContext({ needsTriage: true });
+      setContext(DEFAULT_CAPTURE_CONTEXT);
       setRefreshKey(k => k + 1);
       window.dispatchEvent(new CustomEvent('mission-control:task-added'));
     } catch (error) {
@@ -582,11 +618,19 @@ export default function CapturePageInner() {
           return;
         }
       } else {
-        await enqueue(captureTitle, notes.trim() || undefined, defaultDest);
+        await enqueue(
+          captureTitle,
+          notes.trim() || undefined,
+          defaultDest,
+          taskAttributes,
+          taskIdempotencyKey,
+        );
       }
       toast.success('Saved offline — will sync when connected');
       setTitle('');
       setNotes('');
+      setIsShared(false);
+      setContext(DEFAULT_CAPTURE_CONTEXT);
     } finally {
       setSaving(false);
     }

@@ -13,6 +13,7 @@ import {
   type PendingCaptureImage,
   type OfflineAction,
   type PendingCaptureDestination,
+  type PendingCaptureTaskAttributes,
 } from '@/lib/offline-queue';
 import { useOnReconnect } from './useOnlineStatus';
 
@@ -28,7 +29,13 @@ export interface OfflineQueueState {
   /** Whether a sync is currently in progress */
   isSyncing: boolean;
   /** Add an item to the offline queue */
-  enqueue: (title: string, body?: string, destination?: PendingCaptureDestination) => Promise<void>;
+  enqueue: (
+    title: string,
+    body?: string,
+    destination?: PendingCaptureDestination,
+    attributes?: PendingCaptureTaskAttributes,
+    taskIdempotencyKey?: string,
+  ) => Promise<void>;
   /** Add an image capture to the offline queue */
   enqueueImage: (
     title: string,
@@ -107,8 +114,10 @@ export function useOfflineQueue(): OfflineQueueState {
     title: string,
     body?: string,
     destination?: PendingCaptureDestination,
+    attributes?: PendingCaptureTaskAttributes,
+    taskIdempotencyKey?: string,
   ) => {
-    await queueCapture(title, body, undefined, undefined, destination);
+    await queueCapture(title, body, undefined, undefined, destination, attributes, taskIdempotencyKey);
     await refreshPending();
     // Request background sync so the SW will retry even if the page closes
     await requestBackgroundSync();

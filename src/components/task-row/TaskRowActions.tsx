@@ -53,7 +53,7 @@ const ACTION_BUTTON_CLASS =
   'relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 disabled:cursor-not-allowed disabled:opacity-40';
 const EMPTY_PROPERTY_ACTION_CLASS =
   'opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100';
-const MY_DAY_ACTION_CLASS = 'text-amber-400 hover:bg-amber-400/15 hover:text-amber-300';
+const MY_DAY_ACTION_CLASS = 'hover:bg-amber-400/15 hover:text-amber-300';
 const DATE_ACTION_CLASS = 'text-sky-400 hover:bg-sky-400/15 hover:text-sky-300';
 const OVERDUE_DATE_ACTION_CLASS = 'font-medium text-red-400 hover:bg-red-400/15 hover:text-red-300';
 const NOTES_ACTION_CLASS = 'text-violet-400 hover:bg-violet-400/15 hover:text-violet-300';
@@ -776,9 +776,29 @@ export function TaskRowActions({
               event.stopPropagation();
               void onToggleMyDay();
             }}
-            className={cn(ACTION_BUTTON_CLASS, MY_DAY_ACTION_CLASS)}
+            className={cn(
+              ACTION_BUTTON_CLASS,
+              MY_DAY_ACTION_CLASS,
+              isInMyDay ? 'text-amber-400' : 'text-[var(--text-muted)]',
+            )}
           >
-            <Sun size={14} fill={isInMyDay ? 'currentColor' : undefined} />
+            {isInMyDay ? (
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="6" fill="currentColor" />
+                <path d="M12 1.5v1.5M12 21v1.5M4.6 4.6l1 1M18.4 18.4l1 1M1.5 12H3M21 12h1.5M5.6 18.4l-1 1M19.4 4.6l-1 1" />
+              </svg>
+            ) : (
+              <Sun size={14} aria-hidden="true" />
+            )}
           </button>
         </Tooltip>
       </span>

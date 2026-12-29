@@ -341,7 +341,8 @@ export function useTaskDetailMutations({
     const mutationVersion = (fieldMutationVersionsRef.current.status ?? 0) + 1;
     fieldMutationVersionsRef.current.status = mutationVersion;
     setTask((prev) => prev ? { ...prev, status, statusReason: null } : prev);
-    onUpdate?.({ status, statusReason: null });
+    // The host refreshes the list on update; avoid fetching before cancellation is saved.
+    if (status !== 'cancelled') onUpdate?.({ status, statusReason: null });
     const result = await patchTask(taskId, { status });
     if (!result.ok) {
       if (fieldMutationVersionsRef.current.status === mutationVersion) {
@@ -352,7 +353,9 @@ export function useTaskDetailMutations({
               statusReason: previousStatusReason ?? prev.statusReason,
             }
           : prev);
-        onUpdate?.({ status: previousStatus, statusReason: previousStatusReason });
+        if (status !== 'cancelled') {
+          onUpdate?.({ status: previousStatus, statusReason: previousStatusReason });
+        }
         toast.error('Failed to update task status');
       }
       return;
@@ -363,7 +366,8 @@ export function useTaskDetailMutations({
     > | undefined;
     if (fieldMutationVersionsRef.current.status === mutationVersion) {
       setTask((prev) => prev ? { ...prev, ...(reminder ?? {}) } : prev);
-      onUpdate?.();
+      if (status === 'cancelled') onUpdate?.({ status, statusReason: null });
+      else onUpdate?.();
       notifyNavigationCountsChanged();
       if (status === 'done') notifyTaskCompleted();
     }

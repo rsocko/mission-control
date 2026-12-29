@@ -141,7 +141,7 @@ describe('TaskRowActions', () => {
     renderActions({ priority: 'high', status: 'in_progress' });
 
     expect(screen.getByRole('button', { name: 'Add to My Day' })).toHaveClass(
-      'text-amber-400',
+      'text-[var(--text-muted)]',
       'hover:bg-amber-400/15',
       'hover:text-amber-300',
     );
@@ -178,6 +178,41 @@ describe('TaskRowActions', () => {
       'hover:bg-amber-400/15',
       'hover:text-amber-300',
     );
+  });
+
+  it('distinguishes the hollow add action from the persistent filled My Day state', () => {
+    const onToggleMyDay = vi.fn();
+    const { rerender } = renderActions({ onToggleMyDay });
+    const add = screen.getByRole('button', { name: 'Add to My Day' });
+
+    expect(add.parentElement).toHaveClass('opacity-0', 'group-hover:opacity-100', 'group-focus-within:opacity-100');
+    expect(add.querySelector('svg')).toHaveAttribute('fill', 'none');
+    expect(add.querySelector('circle')).not.toHaveAttribute('fill', 'currentColor');
+    fireEvent.click(add);
+    expect(onToggleMyDay).toHaveBeenCalledOnce();
+
+    rerender(
+      <TaskRowActions
+        dueDate={null}
+        hasDescription={false}
+        isInMyDay
+        priority="none"
+        status="todo"
+        editPolicy={editableTaskPolicy}
+        surface="dashboard"
+        onSetDueDate={noop}
+        onSetPriority={noop}
+        onSetStatus={noop}
+        onToggleMyDay={onToggleMyDay}
+        onOpenNotes={noop}
+      />,
+    );
+    const remove = screen.getByRole('button', { name: 'Remove from My Day' });
+    expect(remove.parentElement).not.toHaveClass('opacity-0');
+    expect(remove.querySelector('circle')).toHaveAttribute('r', '6');
+    expect(remove.querySelector('circle')).toHaveAttribute('fill', 'currentColor');
+    fireEvent.click(remove);
+    expect(onToggleMyDay).toHaveBeenCalledTimes(2);
   });
 
   it('keeps compact property columns aligned and progressively reveals secondary affordances', () => {

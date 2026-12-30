@@ -7,7 +7,9 @@ export const SHARE_IMAGE_DEPENDENCY_ISSUE = 1656 as const;
 const RFC_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const uuidSchema = z.string().uuid().regex(RFC_UUID_PATTERN);
 const requestIdSchema = uuidSchema;
-const isoDateSchema = z.iso.datetime({ offset: true });
+// Freeze v1's accepted timestamps even when Zod changes its datetime rules.
+const NATIVE_V1_DATETIME_PATTERN = /^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/;
+const isoDateSchema = z.string().regex(NATIVE_V1_DATETIME_PATTERN).meta({ format: 'date-time' });
 const VALID_PORT = '(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])';
 const DNS_LABEL = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
 const DNS_HOST = `(?:${DNS_LABEL}\\.)*[A-Za-z](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?`;

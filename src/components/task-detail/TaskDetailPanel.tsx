@@ -1357,7 +1357,7 @@ export function TaskDetailPanel({
       <AnimatePresence>
         <div className={cn('fixed inset-0 z-[90] flex justify-center', isWorkspace ? 'items-stretch p-4' : 'items-start pt-[6vh]')} role="presentation">
           <motion.div
-            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            className="mc-overlay-backdrop absolute inset-0"
             variants={modalOverlay}
             initial="hidden"
             animate="show"

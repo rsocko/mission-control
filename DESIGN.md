@@ -213,6 +213,8 @@ At the 640px boundary, the desktop rail and toolbar give way to mobile chrome. M
 
 Depth is hybrid but surface-led. Most hierarchy comes from canvas, chrome, panel, raised, and pressed tonal steps plus one-pixel borders. Shadows are restrained on static cards and become stronger for dropdowns, tooltips, modals, dragged schedule blocks, and other genuinely floating elements. The blue glow belongs to text-entry focus, not content emphasis.
 
+Temporary overlays use the shared `mc-overlay-backdrop` scrim and subtle blur to separate the active surface from the workspace. Destructive confirmations use `mc-overlay-backdrop-strong`; embedded detail panels remain undimmed. Search expands for a side-by-side task preview on desktop and switches to one pane with a back control on narrow screens.
+
 ### Shadow Vocabulary
 - **Low** (`--shadow-sm`): subtle separation for cards and standard controls.
 - **Elevated** (`--shadow-md`): dropdowns and temporarily lifted content.

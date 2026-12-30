@@ -188,7 +188,7 @@ export function PhaseReorganizationReview({
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => { if (!open && !saving) onReject(); }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
+        <Dialog.Overlay className="mc-overlay-backdrop fixed inset-0 z-50" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[min(94vw,64rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-1)] shadow-2xl">
           <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-6 py-4">
             <div>

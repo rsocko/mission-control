@@ -360,6 +360,51 @@ describe('SearchCommand', () => {
     expect(navigation.push).toHaveBeenCalledWith('/notifications?id=notification-1');
   });
 
+  it('dims the workspace and returns from a narrow-screen task preview to search', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      matches: query === '(max-width: 767px)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url === '/api/hub-projects') return Promise.resolve(projectResponse());
+      if (url === '/api/connectors') return Promise.resolve(connectorResponse());
+      if (url.includes('__status_check__')) {
+        return Promise.resolve(jsonResponse({ semanticEnabled: false, semanticAvailable: false, results: [] }));
+      }
+      if (url.includes('mode=keyword')) {
+        return Promise.resolve(jsonResponse({ results: [result('exact', 'Alpha')], durationMs: 8 }));
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    render(<SearchCommand />);
+    const input = openSearch();
+    const dialog = screen.getByRole('dialog');
+    expect(screen.getByTestId('search-backdrop')).toHaveClass('mc-overlay-backdrop');
+    expect(dialog).toHaveClass('max-w-[780px]');
+
+    fireEvent.change(input, { target: { value: 'alpha' } });
+    fireEvent.click(await screen.findByRole('option', { name: /alpha/i }));
+    expect(dialog).toHaveClass('max-w-[1200px]');
+    expect(screen.getByRole('button', { name: 'Back to search results' })).toHaveFocus();
+    expect(screen.getByRole('complementary', { name: 'Task preview exact' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to search results' }));
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('alpha');
+    expect(dialog).toHaveClass('max-w-[780px]');
+
+    fireEvent.click(screen.getByTestId('search-backdrop'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('appends semantic results without disturbing keyword order, selection, or preview', async () => {
     const semantic = deferred<Response>();
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {

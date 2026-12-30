@@ -1,6 +1,15 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
+.mc-overlay-backdrop {
+  background: rgb(0 0 0 / 50%);
+  backdrop-filter: blur(4px);
+}
+
+.mc-overlay-backdrop-strong {
+  background: rgb(0 0 0 / 65%);
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════════
    MISSION CONTROL — DESIGN TOKENS
    Dark-first design with professional neutral grays + blue accent.

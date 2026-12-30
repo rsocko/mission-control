@@ -118,7 +118,7 @@ function AddConnectorModal({
       initial="hidden"
       animate="show"
       exit="exit"
-      className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+      className="mc-overlay-backdrop fixed inset-0 flex items-center justify-center z-50 p-4"
       onClick={requestClose}
     >
       <motion.div

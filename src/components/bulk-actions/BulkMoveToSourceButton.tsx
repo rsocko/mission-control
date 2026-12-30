@@ -300,7 +300,7 @@ export function BulkMoveToSourceButton({ selectedTaskIds, onComplete }: BulkMove
 
       {dialogOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          className="mc-overlay-backdrop fixed inset-0 z-50 flex items-center justify-center"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) handleClose();
           }}

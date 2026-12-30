@@ -885,7 +885,7 @@ function WebhookModal({
       initial="hidden"
       animate="show"
       exit="exit"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+      className="mc-overlay-backdrop fixed inset-0 z-50 flex items-center justify-center px-4"
       onClick={onClose}
     >
       <motion.div
@@ -1047,7 +1047,7 @@ function InboundWebhookModal({
       initial="hidden"
       animate="show"
       exit="exit"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+      className="mc-overlay-backdrop fixed inset-0 z-50 flex items-center justify-center px-4"
       onClick={onClose}
     >
       <motion.div

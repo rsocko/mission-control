@@ -131,7 +131,7 @@ export function Modal({
         >
           {/* Backdrop */}
           <div
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            className="mc-overlay-backdrop absolute inset-0"
             onClick={closeOnBackdropClick ? onClose : undefined}
             aria-hidden="true"
           />

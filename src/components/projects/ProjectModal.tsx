@@ -168,7 +168,7 @@ export function ProjectModal({ onClose, onSaved, project }: ProjectModalProps) {
 
   return (
     <motion.div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 px-4 pt-[10vh] backdrop-blur-sm"
+      className="mc-overlay-backdrop fixed inset-0 z-50 flex items-start justify-center px-4 pt-[10vh]"
       onClick={onClose}
       variants={modalOverlay}
       initial="hidden"

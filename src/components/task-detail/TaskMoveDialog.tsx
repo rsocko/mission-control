@@ -387,7 +387,7 @@ export function TaskMoveDialog({
     <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
     <Dialog.Overlay asChild>
     <motion.div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      className="mc-overlay-backdrop fixed inset-0 z-[100] flex items-center justify-center"
       variants={modalOverlay}
       initial="hidden"
       animate="show"

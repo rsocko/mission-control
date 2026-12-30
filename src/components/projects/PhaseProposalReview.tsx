@@ -370,7 +370,7 @@ export function PhaseProposalReview({
     <AnimatePresence initial={false}>
       {isOpen ? (
         <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          className="mc-overlay-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
           variants={modalOverlay}
           initial="hidden"
           animate="show"

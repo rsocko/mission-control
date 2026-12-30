@@ -84,7 +84,7 @@ export function MobileSheet({
               <Dialog.Overlay asChild forceMount>
                 <motion.div
                   key="mobile-sheet-overlay"
-                  className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px]"
+                  className="mc-overlay-backdrop fixed inset-0 z-50"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}

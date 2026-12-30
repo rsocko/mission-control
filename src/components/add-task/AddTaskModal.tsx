@@ -570,7 +570,7 @@ export function AddTaskModal({
       : 'Default list');
   return (
     <motion.div
-      className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-start justify-center pt-[10vh] z-50"
+      className="mc-overlay-backdrop fixed inset-0 flex items-start justify-center pt-[10vh] z-50"
       onClick={onClose}
       variants={modalOverlay}
       initial="hidden"

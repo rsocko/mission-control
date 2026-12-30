@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   Bell,
   Bot,
@@ -255,6 +256,8 @@ function GlobalResultsSection({
 export function SearchCommand({ features }: { features?: SearchFeatures | null }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const backToResultsRef = useRef<HTMLButtonElement | null>(null);
+  const previousPreviewRef = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const debouncedQuery = useDebouncedSearchQuery(query, {
@@ -274,6 +277,14 @@ export function SearchCommand({ features }: { features?: SearchFeatures | null }
   const [creatingTask, setCreatingTask] = useState(false);
   const [searchLimit, setSearchLimit] = useState(INITIAL_SEARCH_LIMIT);
   const resultsRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (previewTaskId && !previousPreviewRef.current && window.matchMedia('(max-width: 767px)').matches) {
+      backToResultsRef.current?.focus();
+    } else if (!previewTaskId && previousPreviewRef.current && open) {
+      inputRef.current?.focus();
+    }
+    previousPreviewRef.current = previewTaskId;
+  }, [open, previewTaskId]);
   const parsedCreateTask = useMemo(
     () => parseTaskInput(query, { ...quickAddPreferences, projects }),
     [query, quickAddPreferences, projects],
@@ -677,15 +688,16 @@ export function SearchCommand({ features }: { features?: SearchFeatures | null }
       <AnimatePresence>
         {open && (
           <Dialog.Portal forceMount>
-            <Dialog.Overlay asChild>
-              <motion.div
-                className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm"
-                initial="hidden"
-                animate="show"
-                exit="exit"
-                variants={modalOverlay}
-              />
-            </Dialog.Overlay>
+            <motion.div
+              aria-hidden="true"
+              data-testid="search-backdrop"
+              className="mc-overlay-backdrop fixed inset-0 z-50"
+              initial="hidden"
+              animate="show"
+              exit="exit"
+              variants={modalOverlay}
+              onClick={() => handleOpenChange(false)}
+            />
 
             <Dialog.Content
               asChild
@@ -698,15 +710,18 @@ export function SearchCommand({ features }: { features?: SearchFeatures | null }
               }}
             >
               <motion.div
-                className="fixed left-1/2 top-[10vh] z-50 flex max-h-[80vh] w-[min(780px,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-0)] shadow-2xl"
+                className={cn(
+                  'fixed left-1/2 top-[10vh] z-50 flex max-h-[80vh] w-[calc(100vw-2rem)] -translate-x-1/2 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-0)] shadow-2xl transition-[max-width] duration-200 motion-reduce:transition-none',
+                  previewTaskId ? 'max-w-[1200px]' : 'max-w-[780px]',
+                )}
                 initial="hidden"
                 animate="show"
                 exit="exit"
                 variants={modalContent}
               >
                 <div className={cn(
-                  "flex min-w-0 flex-1 flex-col transition-all duration-200",
-                  previewTaskId && "max-w-[50%]"
+                  "flex min-w-0 flex-1 flex-col",
+                  previewTaskId && "hidden md:flex md:max-w-[45%]"
                 )}>
                   <Dialog.Title className="sr-only">Search Mission Control</Dialog.Title>
                   <Dialog.Description className="sr-only">
@@ -1265,16 +1280,26 @@ export function SearchCommand({ features }: { features?: SearchFeatures | null }
                 <AnimatePresence>
                   {previewTaskId && (
                     <motion.div
-                      className="w-[50%] shrink-0 border-l border-[var(--border)] overflow-y-auto"
-                      initial={{ width: 0, opacity: 0 }}
-                      animate={{ width: '50%', opacity: 1 }}
-                      exit={{ width: 0, opacity: 0 }}
+                      className="min-w-0 flex-1 overflow-y-auto md:border-l md:border-[var(--border)]"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
                       transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
                     >
+                      <button
+                        ref={backToResultsRef}
+                        type="button"
+                        onClick={() => setPreviewTaskId(null)}
+                        className="flex min-h-11 w-full items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-1)] px-4 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent-400)] md:hidden"
+                      >
+                        <ArrowLeft size={16} aria-hidden="true" />
+                        Back to search results
+                      </button>
                       <TaskDetailPanel
                         taskId={previewTaskId}
                         onClose={() => setPreviewTaskId(null)}
                         mode="panel"
+                        fillContainer
                       />
                     </motion.div>
                   )}

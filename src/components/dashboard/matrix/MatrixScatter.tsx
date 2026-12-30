@@ -1080,7 +1080,7 @@ export function MatrixScatter({
         }}
       >
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
+          <Dialog.Overlay className="mc-overlay-backdrop fixed inset-0 z-50" />
           <Dialog.Content className="fixed inset-4 z-50 flex flex-col overflow-hidden rounded-[var(--radius-xl)] border border-[var(--border-strong)] bg-[var(--surface-0)] p-4 shadow-[var(--shadow-xl)]">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div>

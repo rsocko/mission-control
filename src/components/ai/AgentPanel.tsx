@@ -426,7 +426,7 @@ function DispatchOverlay({
     >
       {/* Backdrop */}
       <motion.div
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+        className="mc-overlay-backdrop absolute inset-0"
         onClick={phase !== 'running' ? onCancel : undefined}
       />
 

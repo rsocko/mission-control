@@ -1474,6 +1474,23 @@ async function applyRemoteUpdate(
       );
     }
 
+    if (
+      latestTask.status !== existingTask.status
+      || latestTask.lastSyncedAt !== existingTask.lastSyncedAt
+    ) {
+      syncLogger.info({
+        taskId: latestTask.id,
+        sourceId: remote.sourceId,
+      }, 'Deferred remote task update after concurrent status or sync change');
+      return {
+        task: null,
+        conflictCount: 1,
+        retryCount: attempt - 1,
+        deferred: true,
+        unchanged: false,
+      };
+    }
+
     const remoteIsTerminal = remote.status === 'done' || remote.status === 'cancelled';
     const terminalStatusDiffers = remoteIsTerminal && remote.status !== latestTask.status;
     const hasPendingLocalMutation = (

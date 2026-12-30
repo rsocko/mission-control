@@ -12,7 +12,6 @@ import { useDashboardUiState } from '@/lib/hooks/useDashboardUiState';
 import { useDashboardSavedViews } from '@/lib/hooks/useDashboardSavedViews';
 import { useDashboardTaskActions } from '@/lib/hooks/useDashboardTaskActions';
 import { useDashboardUrlFilters } from '@/lib/hooks/useDashboardUrlFilters';
-import { MAX_TASK_PAGE_SIZE } from '@/app/api/tasks/pagination';
 import {
   DASHBOARD_TASK_ENTITY_LIMIT,
   dashboardKeys,
@@ -718,7 +717,7 @@ export function useDashboardData(options: { includeScoreBreakdown?: boolean } = 
     return params;
   }, [groupBy, includeScoreBreakdown, quickFilter, taskFilterContext]);
 
-  const fetchData = useCallback(async (append = false, silent = false, preserveCount = false) => {
+  const fetchData = useCallback(async (append = false, silent = false) => {
     try {
       if (append) {
         await connectorsRQ.tasksQuery.fetchNextPage();
@@ -726,38 +725,14 @@ export function useDashboardData(options: { includeScoreBreakdown?: boolean } = 
         if (!silent && listRef.current) {
           listRef.current.scrollTo({ top: 0 });
         }
-        const tasksPromise = preserveCount
-          ? Promise.all(Array.from(
-              {
-                length: Math.ceil(
-                  Math.max(taskResponse.tasks.length, PAGE_SIZE) / MAX_TASK_PAGE_SIZE,
-                ),
-              },
-              async (_, pageIndex) => {
-                const offset = pageIndex * MAX_TASK_PAGE_SIZE;
-                const params = buildTaskParams(offset, sortBy, sortDirection);
-                params.set('limit', String(Math.min(
-                  MAX_TASK_PAGE_SIZE,
-                  Math.max(taskResponse.tasks.length, PAGE_SIZE) - offset,
-                )));
-                const response = await fetch(`/api/tasks?${params.toString()}`);
-                if (!response.ok) throw new Error(`Failed to refresh tasks (${response.status})`);
-                const payload: TaskResponse = await response.json();
-                return payload;
-              },
-            )).then((pages) => flattenTaskPages({
-              pages,
-              pageParams: pages.map((_, index) => index * MAX_TASK_PAGE_SIZE),
-            }))
-          : connectorsRQ.tasksQuery.refetch().then((result) => (
-              result.data ? flattenTaskPages(result.data) : taskResponse
-            ));
+        const tasksPromise = connectorsRQ.tasksQuery.refetch({ cancelRefetch: true }).then((result) => (
+          result.data ? flattenTaskPages(result.data) : taskResponse
+        ));
         const [refreshedTasks, projectsResult, myDayResult] = await Promise.all([
           tasksPromise,
           connectorsRQ.projectsQuery.refetch(),
           connectorsRQ.myDayIdsQuery.refetch(),
         ]);
-        if (preserveCount) setTaskResponse(refreshedTasks);
         if (refreshedTasks.sourceCounts && !sourceFilter) {
           setAllSourceCounts((prev) => ({ ...prev, ...refreshedTasks.sourceCounts }));
         }
@@ -771,13 +746,9 @@ export function useDashboardData(options: { includeScoreBreakdown?: boolean } = 
       uiLogger.error('Failed to fetch dashboard data', { err });
     }
   }, [
-    buildTaskParams,
     connectorsRQ.myDayIdsQuery,
     connectorsRQ.projectsQuery,
     connectorsRQ.tasksQuery,
-    setTaskResponse,
-    sortBy,
-    sortDirection,
     sourceFilter,
     taskResponse,
   ]);

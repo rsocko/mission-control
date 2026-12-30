@@ -21,6 +21,7 @@ let mockCapabilities: ConnectorCapabilities | null = null;
 let mockConcurrentInsertRecord: Record<string, unknown> | null = null;
 let mockRemoteUpdateFailuresRemaining = 0;
 let mockRemoteUpdateFailureMutation: Record<string, unknown> | null = null;
+let mockCopyOnRemoteUpdateFailure = false;
 
 type AwaitableTagRows = unknown[] & {
   where: ReturnType<typeof vi.fn>;
@@ -203,7 +204,12 @@ vi.mock('@/lib/persistence/worker-runtime', () => ({
           if (mockRemoteUpdateFailuresRemaining > 0) {
             mockRemoteUpdateFailuresRemaining--;
             if (task && mockRemoteUpdateFailureMutation) {
-              Object.assign(task, mockRemoteUpdateFailureMutation);
+              if (mockCopyOnRemoteUpdateFailure) {
+                const index = mockExistingTasks.indexOf(task);
+                mockExistingTasks[index] = { ...task, ...mockRemoteUpdateFailureMutation };
+              } else {
+                Object.assign(task, mockRemoteUpdateFailureMutation);
+              }
             }
             return false;
           }
@@ -281,6 +287,7 @@ describe('pull-manager terminal status sync', () => {
     mockConcurrentInsertRecord = null;
     mockRemoteUpdateFailuresRemaining = 0;
     mockRemoteUpdateFailureMutation = null;
+    mockCopyOnRemoteUpdateFailure = false;
   });
 
   function makeExistingTask(overrides: Record<string, unknown> = {}) {
@@ -615,6 +622,41 @@ describe('pull-manager terminal status sync', () => {
       status: 'done',
       kanbanColumn: 'doing',
     }));
+  });
+
+  it.each([
+    { status: 'done', updatedAt: '2026-07-25T13:01:00Z' },
+    { lastSyncedAt: '2026-07-25T13:01:00Z', updatedAt: '2026-07-25T13:01:00Z' },
+  ])('defers a stale remote snapshot after a concurrent completion or sync: %o', async (mutation) => {
+    mockExistingTasks.push(makeExistingTask({
+      connectorType: 'microsoft-todo',
+      sourceId: 'list-1:task-1',
+      sourceListId: 'list-1',
+      status: 'in_progress',
+    }));
+    mockRemoteUpdateFailuresRemaining = 1;
+    mockRemoteUpdateFailureMutation = mutation;
+    mockCopyOnRemoteUpdateFailure = true;
+
+    const result = await upsertTasks(
+      connectorId,
+      { ...mockConnector, type: 'microsoft-todo' },
+      [makeRemoteTask({
+        connectorType: 'microsoft-todo',
+        sourceId: 'list-1:task-1',
+        sourceListId: 'list-1',
+        status: 'todo',
+        updatedAt: '2026-07-25T13:00:00Z',
+      })],
+      false,
+      [],
+    );
+
+    expect(result.updated).toBe(0);
+    expect(result.casDeferred).toBe(1);
+    expect(result.deferredSourceListIds).toEqual(new Set(['list-1']));
+    expect(mockExistingTasks[0]).toEqual(expect.objectContaining(mutation));
+    expect(mockUpdateSets).toHaveLength(0);
   });
 
   it('counts an unchanged checklist payload without writing it again', async () => {

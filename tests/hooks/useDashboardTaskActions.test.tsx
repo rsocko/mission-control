@@ -76,6 +76,7 @@ function useHarness(
   quickFilter: string | null = null,
   runTaskCompletion = vi.fn(),
   updateTaskGroupCounts = vi.fn(),
+  fetchData = vi.fn(),
 ) {
   const [taskResponse, setTaskResponse] = useState(initialResponse);
   const [, setMyDayTaskIds] = useState(new Set<string>());
@@ -105,7 +106,7 @@ function useHarness(
     listRef,
     completionScopeKey: 'all-tasks',
     runTaskCompletion,
-    fetchData: vi.fn(),
+    fetchData,
     updateTaskGroupCounts,
   });
 
@@ -258,5 +259,25 @@ describe('useDashboardTaskActions', () => {
     });
 
     expect(updateTaskGroupCounts).toHaveBeenCalledWith(task, null);
+  });
+
+  it('refreshes the task list immediately after completion succeeds', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
+    const fetchData = vi.fn().mockResolvedValue(undefined);
+    const runTaskCompletion = vi.fn(async (
+      _taskId: string,
+      options: { optimisticUpdate: () => void; request: () => Promise<void> },
+    ) => {
+      options.optimisticUpdate();
+      await options.request();
+      return 'completed' as const;
+    });
+    const { result } = renderHook(() => useHarness(null, runTaskCompletion, vi.fn(), fetchData));
+
+    await act(async () => {
+      await result.current.actions.completeTask('task-1');
+    });
+
+    expect(fetchData).toHaveBeenCalledWith(false, true, true);
   });
 });

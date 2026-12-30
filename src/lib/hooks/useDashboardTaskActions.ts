@@ -202,6 +202,7 @@ export function useDashboardTaskActions(
     });
 
     if (outcome === 'completed') {
+      void optionsRef.current.fetchData(false, true, true);
       pushUndoWithToast(`"${task.title}" completed`, async () => {
         await fetch(`/api/tasks/${taskId}`, {
           method: 'PATCH',

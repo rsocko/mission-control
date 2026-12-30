@@ -52,7 +52,7 @@ export function TaskNotesDialog({
 }: TaskNotesDialogProps) {
   return (
     <motion.div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+      className="mc-overlay-backdrop fixed inset-0 z-[120] flex items-center justify-center p-4"
       role="presentation"
       variants={modalOverlay}
       initial="hidden"

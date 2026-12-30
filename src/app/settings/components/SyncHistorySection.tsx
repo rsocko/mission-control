@@ -980,7 +980,7 @@ function RemovedTaskDialog({ snapshotId, onClose, onOpenTask }: {
   return (
     <Dialog.Root open onOpenChange={open => { if (!open) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm" />
+        <Dialog.Overlay className="mc-overlay-backdrop fixed inset-0 z-[100]" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-[101] w-[min(92vw,36rem)] max-h-[85vh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] p-5 shadow-2xl focus:outline-none">
           <Dialog.Title className="flex items-center gap-2 text-lg font-semibold text-[var(--text-primary)]">
             <ArchiveRestore size={18} className="text-red-400" />

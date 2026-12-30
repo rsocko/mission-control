@@ -42,7 +42,7 @@ export function PhaseReorganizationTrigger({
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
+        <Dialog.Overlay className="mc-overlay-backdrop fixed inset-0 z-50" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,36rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-6 shadow-2xl">
           <div className="flex items-start justify-between gap-4">
             <div>

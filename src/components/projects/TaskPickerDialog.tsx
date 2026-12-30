@@ -279,7 +279,7 @@ export function TaskPickerDialog({
         exit="exit"
       >
         {/* Backdrop */}
-        <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+        <div className="mc-overlay-backdrop absolute inset-0" onClick={onClose} />
 
         {/* Dialog */}
         <motion.div

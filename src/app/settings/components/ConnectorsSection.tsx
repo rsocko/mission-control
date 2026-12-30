@@ -460,7 +460,7 @@ function ConnectorsSection({
         }}
       >
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+          <Dialog.Overlay className="mc-overlay-backdrop fixed inset-0 z-50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
           {selected && (
             <Dialog.Content className="fixed left-1/2 top-1/2 z-50 grid h-[94dvh] w-[96vw] max-w-[1480px] -translate-x-1/2 -translate-y-1/2 grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-0)] shadow-2xl focus:outline-none sm:h-[90dvh] sm:w-[94vw]">
               <header className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-4 py-4 sm:px-6">

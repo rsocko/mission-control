@@ -140,7 +140,7 @@ export function SaveTemplateModal({ tasks, onClose, onSaved }: SaveTemplateModal
         exit="exit"
         onClick={onClose}
       >
-        <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+        <div className="mc-overlay-backdrop absolute inset-0" />
         <motion.div
           className="relative z-10 w-[440px] max-h-[80vh] flex flex-col bg-[var(--surface-1)] border border-[var(--border-strong)] rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.5)] overflow-hidden"
           variants={modalContent}

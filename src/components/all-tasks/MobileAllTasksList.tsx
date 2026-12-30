@@ -33,6 +33,7 @@ import {
   type QuickFilterVisibility,
 } from '@/lib/tasks/quick-filters';
 import { CONNECTOR_ICONS } from '@/types/dashboard';
+import { getConnectorIconPath } from '@/lib/constants/colors';
 import type { TaskListStatsDto } from '@/types/api';
 import { cn } from '@/lib/utils';
 import { shouldVirtualizeList } from '@/lib/ui/list-virtualization';
@@ -765,7 +766,7 @@ export function MobileTaskFilters({
             active={sourceFilter === source.type}
             label={source.name}
             detail={`${sourceCounts[source.type] ?? 0} tasks`}
-            icon={CONNECTOR_ICONS[source.type]}
+            icon={getConnectorIconPath(source.type, 18) ?? CONNECTOR_ICONS[source.type]}
             onClick={() => onSourceFilterChange(sourceFilter === source.type ? null : source.type)}
           />
         ))}

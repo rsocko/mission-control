@@ -99,6 +99,14 @@ describe('parseNlpHints', () => {
       expect(hasBug).toBe(false);
     });
 
+    it('does not match an empty slug against every title', () => {
+      const tags = [{ id: 'print', name: '3D Print', slug: '' }];
+      expect(parseNlpHints('Buy groceries', tags)).toBeNull();
+      expect(parseNlpHints('Plan a 3D Print', tags)?.tags).toEqual([
+        expect.objectContaining({ id: 'print' }),
+      ]);
+    });
+
     it('matches tag even when an earlier occurrence is embedded in another word', () => {
       const result = parseNlpHints('Debugging the auth bug', sampleTags);
       // "bug" appears first inside "Debugging" (no match), then standalone (should match)

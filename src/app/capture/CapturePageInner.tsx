@@ -10,6 +10,8 @@ import { VoiceButton } from '@/components/capture/VoiceButton';
 import { ImageCaptureButton } from '@/components/capture/ImageCaptureButton';
 import { ContextChips, type CaptureContext } from '@/components/capture/ContextChips';
 import { RecentCaptures } from '@/components/capture/RecentCaptures';
+import { CaptureListPicker } from '@/components/capture/CaptureListPicker';
+import type { SourceListPickerGroup, SourceListPickerList } from '@/lib/source-list-picker';
 import { useOfflineQueue } from '@/lib/hooks/useOfflineQueue';
 import { PendingSyncIndicator } from '@/components/PendingSyncIndicator';
 import { TaskDetailPanel } from '@/components/task-detail/TaskDetailPanel';
@@ -19,8 +21,9 @@ import {
   DEFAULT_CAPTURE_IMAGE_MAX_BYTES,
   isCaptureImageMimeType,
 } from '@/lib/capture-image';
-import { OfflineImageQueueLimitError } from '@/lib/offline-queue';
+import { OfflineImageQueueLimitError, type PendingCaptureTaskAttributes } from '@/lib/offline-queue';
 import { useHistoryParamSelection } from '@/lib/hooks/useHistoryParamSelection';
+import { getLocalToday } from '@/lib/utils/client-date';
 
 class ImageUploadHttpError extends Error {}
 
@@ -38,10 +41,12 @@ interface CaptureSource {
   listSelectionMode: 'required' | 'optional' | 'not-applicable';
 }
 
-interface CaptureSourceList {
+interface CaptureSourceList extends SourceListPickerList {
   connectorInstanceId: string;
-  sourceId: string;
-  name: string;
+}
+
+interface CaptureListGroup extends SourceListPickerGroup {
+  connectorInstanceId: string;
 }
 
 interface CachedConfiguredCaptureDestination {
@@ -55,7 +60,6 @@ const LOCAL_CAPTURE_SOURCE: CaptureSource = {
   name: 'Local',
   listSelectionMode: 'not-applicable',
 };
-const DEFAULT_LIST_VALUE = '__default__';
 const LEGACY_CAPTURE_DESTINATION_STORAGE_KEY = 'mission-control:capture-destination';
 const CONFIGURED_CAPTURE_DESTINATION_STORAGE_KEY = 'mission-control:configured-capture-destination:v1';
 
@@ -97,20 +101,26 @@ function cacheConfiguredDestination(destination: CaptureDestination, source: Cap
 async function fetchCaptureLists(
   source: CaptureSource,
   signal?: AbortSignal,
-): Promise<CaptureSourceList[]> {
+): Promise<{ lists: CaptureSourceList[]; groups: CaptureListGroup[] }> {
   const response = await fetch(`/api/connectors/${source.id}/lists`, { signal });
   if (!response.ok) {
     throw new Error(`Lists for ${source.name} could not be loaded`);
   }
   const data = await response.json() as {
-    sourceLists?: Array<{ sourceId: string; name: string }>;
-    lists?: Array<{ sourceId: string; name: string }>;
+    sourceLists?: SourceListPickerList[];
+    lists?: SourceListPickerList[];
+    groups?: SourceListPickerGroup[];
   };
-  return (data.sourceLists ?? data.lists ?? []).map((list) => ({
-    connectorInstanceId: source.id,
-    sourceId: list.sourceId,
-    name: list.name,
-  }));
+  return {
+    lists: (data.sourceLists ?? data.lists ?? []).map((list) => ({
+      ...list,
+      connectorInstanceId: source.id,
+    })),
+    groups: (data.groups ?? []).map((group) => ({
+      ...group,
+      connectorInstanceId: source.id,
+    })),
+  };
 }
 
 function uploadImageCapture(
@@ -174,6 +184,22 @@ function resolveDueDate(due: 'today' | 'tomorrow' | 'this_week' | undefined): st
   }
 }
 
+function buildCaptureTaskAttributes(context: CaptureContext): PendingCaptureTaskAttributes {
+  return {
+    priority: context.priority,
+    dueDate: resolveDueDate(context.dueDate),
+    tagSlugs: context.needsTriage ? ['needs-triage'] : undefined,
+    addToMyDay: context.addToMyDay,
+    myDayDate: context.addToMyDay ? getLocalToday() : undefined,
+  };
+}
+
+const DEFAULT_CAPTURE_CONTEXT: CaptureContext = {
+  priority: 'none',
+  addToMyDay: false,
+  needsTriage: true,
+};
+
 export default function CapturePageInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -188,14 +214,13 @@ export default function CapturePageInner() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [isShared, setIsShared] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useHistoryParamSelection('taskId');
-  const [context, setContext] = useState<CaptureContext>({
-    needsTriage: true,
-  });
+  const [context, setContext] = useState<CaptureContext>(DEFAULT_CAPTURE_CONTEXT);
   const { enqueue, enqueueImage, sync } = useOfflineQueue();
 
   const [defaultDest, setDefaultDest] = useState<CaptureDestination>({ connectorType: 'local' });
   const [captureSources, setCaptureSources] = useState<CaptureSource[]>([LOCAL_CAPTURE_SOURCE]);
   const [captureSourceLists, setCaptureSourceLists] = useState<CaptureSourceList[]>([]);
+  const [captureListGroups, setCaptureListGroups] = useState<CaptureListGroup[]>([]);
   const [destinationsLoading, setDestinationsLoading] = useState(true);
   const [destinationLoadError, setDestinationLoadError] = useState<string | null>(null);
   const [failedListSourceIds, setFailedListSourceIds] = useState<string[]>([]);
@@ -276,7 +301,10 @@ export default function CapturePageInner() {
       });
       setFailedListSourceIds(failedSourceIds);
       setCaptureSourceLists(listResults.flatMap((result) => (
-        result.status === 'fulfilled' ? result.value : []
+        result.status === 'fulfilled' ? result.value.lists : []
+      )));
+      setCaptureListGroups(listResults.flatMap((result) => (
+        result.status === 'fulfilled' ? result.value.groups : []
       )));
       if (failedSourceIds.length > 0) {
         setDestinationLoadError('Some destination lists are temporarily unavailable.');
@@ -319,8 +347,8 @@ export default function CapturePageInner() {
     });
   }, [captureSources, selectDestination]);
 
-  const handleCaptureListChange = useCallback((sourceListId: string) => {
-    if (sourceListId === DEFAULT_LIST_VALUE) {
+  const handleCaptureListChange = useCallback((sourceListId?: string) => {
+    if (!sourceListId) {
       selectDestination({
         connectorType: defaultDest.connectorType,
         connectorInstanceId: defaultDest.connectorInstanceId,
@@ -342,10 +370,14 @@ export default function CapturePageInner() {
   const retryCaptureLists = useCallback(async (source: CaptureSource) => {
     setRetryingListSourceId(source.id);
     try {
-      const lists = await fetchCaptureLists(source);
+      const { lists, groups } = await fetchCaptureLists(source);
       setCaptureSourceLists((current) => [
         ...current.filter((list) => list.connectorInstanceId !== source.id),
         ...lists,
+      ]);
+      setCaptureListGroups((current) => [
+        ...current.filter((group) => group.connectorInstanceId !== source.id),
+        ...groups,
       ]);
       const remainingFailures = failedListSourceIds.filter((sourceId) => sourceId !== source.id);
       setFailedListSourceIds(remainingFailures);
@@ -438,6 +470,8 @@ export default function CapturePageInner() {
     if (!title.trim() && !image) return;
     if (!image && destinationsLoading) return;
 
+    const taskIdempotencyKey = image ? undefined : crypto.randomUUID();
+    const taskAttributes = buildCaptureTaskAttributes(context);
     setSaving(true);
     setImageError(null);
     const imageRequestId = image ? `capture-${crypto.randomUUID()}` : undefined;
@@ -456,7 +490,13 @@ export default function CapturePageInner() {
             size: image.size,
           }, imageRequestId);
         } else {
-          await enqueue(captureTitle, notes.trim() || undefined, defaultDest);
+          await enqueue(
+            captureTitle,
+            notes.trim() || undefined,
+            defaultDest,
+            taskAttributes,
+            taskIdempotencyKey,
+          );
         }
         toast.success('Saved offline — will sync when connected');
         setTitle('');
@@ -464,7 +504,7 @@ export default function CapturePageInner() {
         setImage(null);
         setUploadProgress(0);
         setIsShared(false);
-        setContext({ needsTriage: true });
+        setContext(DEFAULT_CAPTURE_CONTEXT);
         setRefreshKey(k => k + 1);
         window.dispatchEvent(new CustomEvent('mission-control:task-added'));
         return;
@@ -485,7 +525,7 @@ export default function CapturePageInner() {
         setUploadProgress(0);
         setCapturedImageUrl(uploaded.imageUrl);
         setIsShared(false);
-        setContext({ needsTriage: true });
+        setContext(DEFAULT_CAPTURE_CONTEXT);
         setRefreshKey(k => k + 1);
         return;
       }
@@ -494,7 +534,10 @@ export default function CapturePageInner() {
         title: title.trim(),
         description: notes.trim() || undefined,
         status: 'todo',
-        dueDate: resolveDueDate(context.dueDate),
+        priority: context.priority,
+        dueDate: taskAttributes.dueDate,
+        tagSlugs: taskAttributes.tagSlugs,
+        idempotencyKey: taskIdempotencyKey,
       };
 
       if (defaultDest.connectorType !== 'local') {
@@ -506,29 +549,39 @@ export default function CapturePageInner() {
         }
       }
 
-      if (context.projectId) {
-        body.projectIds = [context.projectId];
-      }
-
-      if (context.energyLevel) {
-        body.tagSlugs = [`energy-${context.energyLevel}`];
-      }
-
-      if (context.needsTriage) {
-        body.tagSlugs = [...((body.tagSlugs as string[]) || []), 'needs-triage'];
-      }
-
       const res = await fetch('/api/tasks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
       if (!res.ok) throw new Error('Failed to save');
-      toast.success('Captured!');
+      let myDayAddFailed = false;
+      if (context.addToMyDay) {
+        try {
+          const task = await res.json() as { id?: unknown };
+          if (typeof task.id !== 'string' || !task.id) {
+            throw new Error('Task response did not include an ID');
+          }
+          const myDayResponse = await fetch('/api/my-day', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ taskId: task.id, date: taskAttributes.myDayDate }),
+          });
+          if (!myDayResponse.ok) throw new Error(`HTTP ${myDayResponse.status}`);
+        } catch (error) {
+          console.error('Failed to add captured task to My Day:', error);
+          myDayAddFailed = true;
+        }
+      }
+      if (myDayAddFailed) {
+        toast.error('Captured, but could not add it to My Day. Open the task to retry.');
+      } else {
+        toast.success('Captured!');
+      }
       setTitle('');
       setNotes('');
       setIsShared(false);
-      setContext({ needsTriage: true });
+      setContext(DEFAULT_CAPTURE_CONTEXT);
       setRefreshKey(k => k + 1);
       window.dispatchEvent(new CustomEvent('mission-control:task-added'));
     } catch (error) {
@@ -565,11 +618,19 @@ export default function CapturePageInner() {
           return;
         }
       } else {
-        await enqueue(captureTitle, notes.trim() || undefined, defaultDest);
+        await enqueue(
+          captureTitle,
+          notes.trim() || undefined,
+          defaultDest,
+          taskAttributes,
+          taskIdempotencyKey,
+        );
       }
       toast.success('Saved offline — will sync when connected');
       setTitle('');
       setNotes('');
+      setIsShared(false);
+      setContext(DEFAULT_CAPTURE_CONTEXT);
     } finally {
       setSaving(false);
     }
@@ -592,10 +653,10 @@ export default function CapturePageInner() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] sm:items-start">
+          <div>
             <label
               htmlFor="capture-title"
-              className="mb-1 text-xs font-medium text-[var(--text-secondary)] sm:col-start-1 sm:row-start-1"
+              className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
             >
               Task or note
             </label>
@@ -606,29 +667,25 @@ export default function CapturePageInner() {
               onChange={(e) => setTitle(e.target.value)}
               placeholder="What's on your mind?"
               autoFocus
-              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-4 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)] transition-colors focus:border-[var(--accent)] sm:col-span-2 sm:row-start-2"
-            />
-            <VoiceButton
-              onTranscript={handleVoiceTranscript}
-              className="mt-2 sm:col-start-2 sm:row-start-1 sm:ml-2 sm:mt-0"
+              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-4 text-sm text-[var(--text-primary)] outline-none placeholder:text-[var(--text-tertiary)] transition-colors focus:border-[var(--accent)]"
             />
           </div>
 
           <div>
-            <label className="text-xs font-medium text-[var(--text-secondary)] mb-1 block">
-              Image (optional)
-            </label>
-            <ImageCaptureButton
-              file={image}
-              disabled={saving}
-              error={imageError}
-              onSelect={handleImageSelect}
-              onRemove={() => {
-                setImage(null);
-                setImageError(null);
-                setUploadProgress(0);
-              }}
-            />
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2" role="group" aria-label="Capture methods">
+              <VoiceButton onTranscript={handleVoiceTranscript} toolbar />
+              <ImageCaptureButton
+                file={image}
+                disabled={saving}
+                error={imageError}
+                onSelect={handleImageSelect}
+                onRemove={() => {
+                  setImage(null);
+                  setImageError(null);
+                  setUploadProgress(0);
+                }}
+              />
+            </div>
             {saving && image && uploadProgress > 0 && (
               <div className="mt-2" aria-live="polite">
                 <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-2)]">
@@ -686,25 +743,16 @@ export default function CapturePageInner() {
 
                   {selectedSource.type !== 'local'
                     && (listsForSelectedSource.length > 0 || destinationListRequired) && (
-                    <Select
-                      value={defaultDest.sourceListId ?? DEFAULT_LIST_VALUE}
-                      onValueChange={handleCaptureListChange}
+                    <CaptureListPicker
+                      key={selectedSource.id}
+                      lists={listsForSelectedSource}
+                      groups={captureListGroups.filter((group) => group.connectorInstanceId === selectedSource.id)}
+                      selectedId={defaultDest.sourceListId}
+                      selectedName={defaultDest.sourceListName}
+                      required={destinationListRequired}
+                      onSelect={handleCaptureListChange}
                       disabled={destinationsLoading || listsForSelectedSource.length === 0}
-                    >
-                      <SelectTrigger aria-label="Destination list" className="w-full">
-                        <SelectValue placeholder={destinationListRequired ? 'Choose a list' : 'Source default'} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {!destinationListRequired && (
-                          <SelectItem value={DEFAULT_LIST_VALUE}>Source default</SelectItem>
-                        )}
-                        {listsForSelectedSource.map((list) => (
-                          <SelectItem key={list.sourceId} value={list.sourceId}>
-                            {list.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    />
                   )}
                 </div>
                 {destinationLoadError && (

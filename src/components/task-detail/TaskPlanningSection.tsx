@@ -1,6 +1,7 @@
 'use client';
 
 import { Bell, FastForward, Repeat } from 'lucide-react';
+import { useState } from 'react';
 import RecurrencePicker from '@/components/ui/RecurrencePicker';
 import { ReminderPicker } from '@/components/ui/ReminderPicker';
 import { formatShortDate } from '@/lib/utils/task-detail-date';
@@ -45,6 +46,9 @@ export interface TaskPlanningSectionProps {
   onRecurrenceChange: (recurrence: string) => void;
   onRecurrenceModeChange: (mode: 'schedule' | 'completion') => void;
   onRecurrenceOptionsChange: (options: RecurrenceEditorOptions) => void;
+  sourceRecurrenceWrite?: { available: boolean; pending: boolean };
+  sourceRecurrenceSaving: boolean;
+  onSourceRecurrenceWrite: (action: 'write' | 'reconcile', recurrence?: string | null) => Promise<string | null>;
   /** Next occurrence date when the task is overdue and recurring, else null. */
   skipToCurrentDate: string | null;
   skippingToCurrent: boolean;
@@ -84,6 +88,9 @@ export function TaskPlanningSection({
   onRecurrenceChange,
   onRecurrenceModeChange,
   onRecurrenceOptionsChange,
+  sourceRecurrenceWrite,
+  sourceRecurrenceSaving,
+  onSourceRecurrenceWrite,
   skipToCurrentDate,
   skippingToCurrent,
   canEditDueDate,
@@ -91,6 +98,20 @@ export function TaskPlanningSection({
   onSkipToCurrent,
 }: TaskPlanningSectionProps) {
   const hasRecurrence = currentRecurrence !== 'none';
+  const [editingSource, setEditingSource] = useState(false);
+  const [sourceDraft, setSourceDraft] = useState(currentRecurrence);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
+  const [sourceError, setSourceError] = useState<string | null>(null);
+
+  const submitSource = async (action: 'write' | 'reconcile') => {
+    setSourceError(null);
+    const error = await onSourceRecurrenceWrite(
+      action,
+      sourceDraft === 'none' ? null : sourceDraft,
+    );
+    if (error) setSourceError(error);
+    else setEditingSource(false);
+  };
 
   return (
     <section
@@ -128,7 +149,6 @@ export function TaskPlanningSection({
             disabled={!canEditReminder}
           />
         </div>
-
         {(supportsRecurrence || hasRecurrence) && (
           <div className={cn(
             'flex items-start gap-3 rounded-lg border p-2 transition-colors',
@@ -156,6 +176,79 @@ export function TaskPlanningSection({
                   advancedEditingAvailable={completionModeAvailable}
                 />
               </div>
+        {sourceRecurrenceWrite?.pending ? (
+          <div className="space-y-2 text-xs text-[var(--text-secondary)]" role="status">
+            <p>The Microsoft To Do update is unconfirmed. It will not be retried automatically.</p>
+            <button
+              type="button"
+              disabled={sourceRecurrenceSaving}
+              onClick={() => { void submitSource('reconcile'); }}
+              className="min-h-9 rounded border border-[var(--border)] px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50"
+            >
+              {sourceRecurrenceSaving ? 'Checking source…' : 'Check source outcome'}
+            </button>
+          </div>
+        ) : sourceRecurrenceWrite?.available && !editingSource ? (
+          <button
+            type="button"
+            onClick={() => {
+              setSourceDraft(currentRecurrence);
+              setConfirmRemoval(false);
+              setSourceError(null);
+              setEditingSource(true);
+            }}
+            className="min-h-9 rounded border border-[var(--border)] px-2 text-xs text-[var(--text-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          >
+            Edit in Microsoft To Do
+          </button>
+        ) : sourceRecurrenceWrite?.available && editingSource ? (
+          <div className="space-y-2 rounded-lg border border-[var(--border)] p-2 text-xs">
+            <p className="text-[var(--text-secondary)]">
+              Microsoft To Do remains responsible for creating occurrences. The existing end date is preserved.
+            </p>
+            <RecurrencePicker
+              value={sourceDraft}
+              onChange={(value) => { setSourceDraft(value); setConfirmRemoval(false); }}
+              variant="compact"
+              disabled={sourceRecurrenceSaving}
+              startDate={recurrenceControl?.rule?.semantics.start.date ?? dueDate}
+              timezone={recurrenceControl?.timezone ?? reminderTimezone}
+              advancedEditingAvailable={false}
+            />
+            {sourceDraft === 'none' && (
+              <label className="flex items-start gap-2 text-[var(--text-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={confirmRemoval}
+                  onChange={(event) => setConfirmRemoval(event.target.checked)}
+                />
+                Remove this recurring rule from Microsoft To Do.
+              </label>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={sourceRecurrenceSaving
+                  || sourceDraft === currentRecurrence
+                  || (sourceDraft === 'none' && !confirmRemoval)}
+                onClick={() => { void submitSource('write'); }}
+                className="min-h-9 rounded bg-[var(--accent)] px-3 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50"
+              >
+                {sourceRecurrenceSaving ? 'Saving…' : 'Save to Microsoft To Do'}
+              </button>
+              <button
+                type="button"
+                disabled={sourceRecurrenceSaving}
+                onClick={() => setEditingSource(false)}
+                className="min-h-9 rounded border border-[var(--border)] px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {sourceError && <p role="alert" className="text-xs text-red-400">{sourceError}</p>}
+
               {skipToCurrentDate && (
                 <button
                   type="button"

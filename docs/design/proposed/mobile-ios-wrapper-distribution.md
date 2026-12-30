@@ -602,7 +602,7 @@ Server  ←→  iPhone App  ←→  Watch App
 
 ### 4C.4 EventKit & Reminders Integration
 
-**Why:** Users already have tasks in Apple Reminders and events in Calendar. Bi-directional sync eliminates the "two systems" problem.
+**Why:** Users already have tasks in Apple Reminders and events in Calendar. A bridge could reduce the "two systems" problem, but this draft does not yet specify bidirectional Reminders sync: the capabilities below describe an MC-to-Reminders mirror and a read-only calendar import.
 
 **Capabilities:**
 - **Calendar → MC**: Import calendar events as time-blocked tasks (read-only mirror)
@@ -614,12 +614,14 @@ Server  ←→  iPhone App  ←→  Watch App
 - `EventKit` framework with proper permission prompts
 - Sync only user-opted-in lists (don't import everything)
 - Map MC priority → Reminders priority (1–9 scale)
-- Conflict: MC is source of truth; Reminders is a read-only mirror
+- Conflict: MC is the proposed source of truth for the Reminders mirror. Whether and how edits or completions in Reminders write back to MC remains an open design decision.
 
 **Key considerations:**
-- Permission is per-calendar — request minimally
+- Reading reminders requires full Reminders access through EventKit; selecting opted-in lists is an application-level restriction, not a per-list OS permission. Reading calendar events likewise requires full Calendar access. See [Apple's EventKit access documentation](https://developer.apple.com/documentation/eventkit/accessing-the-event-store).
 - `EKEventStore` changes trigger `EKEventStoreChangedNotification` — react to external edits
-- iCloud sync latency: Reminders may take 5–30s to sync across devices
+- iCloud synchronization and app background execution can be delayed; do not promise an instantaneous sync.
+
+**Alternative:** A proposed MC-owned CalDAV task service would let Apple Reminders connect directly, without an EventKit companion. Compare ownership, field fidelity, remote access, security, and recovery with this device bridge before choosing an approach; see the [OpenTodo assessment and CalDAV proposal](../../research/opentodo-assessment.html#caldav-proposal). Neither approach is implemented in the inspected checkout.
 
 ---
 

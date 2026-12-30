@@ -264,6 +264,112 @@ describe('DocumentIntelligenceConnector', () => {
   });
 
   describe('fetchTasks', () => {
+    it('separates superseded actions from ordinary not-ready deletions in both projections', async () => {
+      const base = {
+        document_id: 42, document_title: 'Document', action_type: 'pay',
+        urgency: 'medium', summary: 'Action', created_at: '2026-01-01T00:00:00Z',
+      };
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify([
+        { ...base, id: 'old', status: 'pending', action_ready: false, superseded_by_action_id: 'new' },
+        { ...base, id: 'projected', status: 'dismissed', action_ready: false, superseded_by_action_id: 'new' },
+        { ...base, id: 'legacy-ready', status: 'pending', action_ready: true, superseded_by_action_id: 'new' },
+        { ...base, id: 'review', status: 'pending', action_ready: false },
+      ]), { status: 200 }));
+      const connector = await createConnector();
+      expect((await Array.fromAsync(connector.fetchTasks(new Date()))).flat()).toEqual([]);
+      expect(connector.getDeletedTaskSourceIds()).toEqual(['review']);
+      expect(connector.getSupersededTaskSourceIds()).toEqual([
+        { sourceId: 'old', supersededBy: 'new' },
+        { sourceId: 'projected', supersededBy: 'new' },
+        { sourceId: 'legacy-ready', supersededBy: 'new' },
+      ]);
+    });
+
+    it('retains the OWL supersession error code on rejected writes', async () => {
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+        error: { code: 'action_superseded', superseded_by_action_id: 'new' },
+      }), { status: 409 }));
+      const connector = await createConnector();
+      await expect(connector.updateTask('old', { status: 'todo' })).rejects.toMatchObject({
+        status: 409,
+        code: 'action_superseded',
+      });
+    });
+
+    it('backfills every OWL type behind the checkpoint and reconciles their lifecycle', async () => {
+      const types = ['pay', 'respond', 'sign', 'schedule', 'file', 'archive', 'review',
+        'task', 'renew', 'dispute', 'share', 'future_action'];
+      const states = [
+        ['pending', 'todo'],
+        ['acknowledged', 'todo'],
+        ['completed', 'done'],
+        ['done', 'done'],
+        ['dismissed', 'cancelled'],
+        ['not_an_action', 'cancelled'],
+        ['snoozed', 'todo'],
+      ];
+      const actions = types.flatMap((actionType) => states.map(([status]) => ({
+        id: `${actionType}-${status}`,
+        document_id: 10574,
+        document_title: 'Auto Insurance Policy',
+        title: 'Renew Auto Insurance Policy',
+        action_type: actionType,
+        action_ready: true,
+        urgency: 'high',
+        summary: 'Handle policy',
+        status,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-02T00:00:00Z',
+        snoozed_until: '2027-01-01T00:00:00Z',
+      })));
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(actions), { status: 200 }));
+      const connector = await createConnector();
+
+      const tasks = (await Array.fromAsync(
+        connector.fetchTasks(new Date('2026-12-21T00:00:00Z')),
+      )).flat();
+
+      expect(tasks).toHaveLength(types.length * states.length);
+      for (const actionType of types) {
+        for (const [owlStatus, status] of states) {
+          expect(tasks).toContainEqual(expect.objectContaining({
+            sourceId: `${actionType}-${owlStatus}`,
+            title: 'Renew Auto Insurance Policy',
+            status,
+            metadata: expect.objectContaining({ actionType, owlStatus }),
+            ...(owlStatus === 'snoozed' ? { snoozedUntil: '2027-01-01T00:00:00Z' } : {}),
+          }));
+        }
+      }
+    });
+
+    it('withdraws newly untrusted future types and admits them again when ready', async () => {
+      const action = {
+        id: 'future-1',
+        document_id: 42,
+        document_title: 'Future document',
+        action_type: 'future_action',
+        urgency: 'medium',
+        summary: 'Future action',
+        status: 'pending',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-02T00:00:00Z',
+      };
+      const connector = await createConnector();
+      for (const ready of [true, false, true]) {
+        fetchMock.mockResolvedValueOnce(new Response(JSON.stringify([
+          { ...action, action_ready: ready, review_state: ready ? 'ready' : 'needs_review' },
+        ]), { status: 200 }));
+
+        const tasks = (await Array.fromAsync(
+          connector.fetchTasks(new Date('2026-12-21T00:00:00Z')),
+        )).flat();
+
+        expect(tasks.map((task) => task.sourceId)).toEqual(ready ? ['future-1'] : []);
+        expect(connector.getDeletedTaskSourceIds()).toEqual(ready ? [] : ['future-1']);
+      }
+    });
+
     it('maps DI actions to TaskItems with preview metadata', async () => {
       const actions = [{
         id: 'act-1',
@@ -317,7 +423,7 @@ describe('DocumentIntelligenceConnector', () => {
       expect(String(fetchMock.mock.calls[0][0])).toContain('include_not_ready=true');
     });
 
-    it('paginates the flat OWL response by offset and uses updated_at freshness', async () => {
+    it('paginates the flat OWL response by offset and retains terminal records', async () => {
       const firstPage = Array.from({ length: 100 }, (_, index) => ({
         id: `act-${index + 1}`,
         document_id: index + 1,
@@ -500,6 +606,30 @@ describe('DocumentIntelligenceConnector', () => {
   });
 
   describe('fetchTriageItems', () => {
+    it('backfills old pending types but excludes untrusted and terminal records', async () => {
+      const types = ['task', 'renew', 'dispute', 'share', 'future_action'];
+      const actions = types.flatMap((actionType) => [
+        { id: `${actionType}-ready`, action_ready: true, status: 'pending' },
+        { id: `${actionType}-review`, action_ready: false, status: 'pending' },
+        { id: `${actionType}-completed`, action_ready: true, status: 'completed' },
+      ].map((state) => ({
+        ...state,
+        document_id: 10574,
+        document_title: 'Auto Insurance Policy',
+        action_type: actionType,
+        urgency: 'high',
+        summary: 'Handle policy',
+        created_at: '2026-01-01T00:00:00Z',
+      })));
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(actions), { status: 200 }));
+      const connector = await createConnector();
+
+      const items = await connector.fetchTriageItems(new Date('2026-12-21T00:00:00Z'));
+
+      expect(items.map((item) => item.sourceId)).toEqual(types.map((type) => `${type}-ready`));
+      expect(items.map((item) => item.rawMetadata.actionType)).toEqual(types);
+    });
+
     it('paginates the complete pending action queue', async () => {
       const makeAction = (index: number) => ({
         id: `triage-${index}`,
@@ -535,7 +665,7 @@ describe('DocumentIntelligenceConnector', () => {
           id: 'review-1',
           document_id: 42,
           document_title: 'Uncertain invoice',
-          action_type: 'pay',
+          action_type: 'future_action',
           urgency: 'medium',
           summary: 'Confirm whether this is payable',
           status: 'pending',
@@ -575,6 +705,7 @@ describe('DocumentIntelligenceConnector', () => {
         .mockResolvedValueOnce(new Response(JSON.stringify([
           { ...baseAction, id: 'active-review', review_state: 'needs_review' },
           { ...baseAction, id: 'resolved-review', review_state: 'resolved_no_action' },
+          { ...baseAction, id: 'superseded-review', review_state: 'needs_review', superseded_by_action_id: 'active-review' },
         ]), { status: 200 }))
         .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }))
         .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));

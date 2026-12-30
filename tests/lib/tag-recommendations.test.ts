@@ -73,29 +73,80 @@ describe('contextual tag recommendations', () => {
     }]);
   });
 
-  it('uses repeated same-list behavior instead of global popularity', () => {
+  it('does not suggest tags just because they are common in the same list or project', () => {
     const recommendations = recommendTagsForTask(task, inputs({
-      tags: [
-        { id: 'tag-release', name: 'Release' },
-        { id: 'tag-popular', name: 'Popular everywhere' },
-      ],
+      tags: [{ id: 'tag-print', name: '3D Print' }],
       taskTags: [
-        assignment('list-1', 'tag-release'),
-        assignment('list-2', 'tag-release'),
-        assignment('list-3', 'tag-popular'),
-        assignment('global-1', 'tag-popular', {
-          connectorInstanceId: 'other',
-          sourceListId: 'other',
-        }),
-        assignment('global-2', 'tag-popular', {
-          connectorInstanceId: 'other',
-          sourceListId: 'other',
-        }),
+        assignment('list-1', 'tag-print', { title: 'Print a spool holder' }),
+        assignment('list-2', 'tag-print', { title: 'Print a storage box' }),
       ],
+      projectAffinities: ['list-1', 'list-2'].map((taskId) => ({
+        taskId,
+        connectorInstanceId: 'local',
+        sourceListId: 'launch',
+        projectId: 'project-printing',
+        projectName: 'Printing',
+        projectColor: '#ffffff',
+      })),
     }), new Date('2026-10-17T00:00:00.000Z'));
 
-    expect(names(recommendations)).toEqual(['Release']);
-    expect(recommendations[0].reason).toContain('Launch');
+    expect(recommendations).toEqual([]);
+  });
+
+  it('does not suggest a tag solely from source popularity when no list is available', () => {
+    const recommendations = recommendTagsForTask({ ...task, sourceListId: null }, inputs({
+      tags: [{ id: 'tag-print', name: '3D Print' }],
+      taskTags: [
+        assignment('source-1', 'tag-print', { title: 'Print a spool holder' }),
+        assignment('source-2', 'tag-print', { title: 'Print a storage box' }),
+        assignment('source-3', 'other', { title: 'Buy printer filament' }),
+      ],
+    }));
+
+    expect(recommendations).toEqual([]);
+  });
+
+  it('does not treat generic words or a single shared topic as similar titles', () => {
+    const recommendations = recommendTagsForTask(
+      { ...task, title: 'Buy new printer filament' },
+      inputs({
+        tags: [{ id: 'tag-print', name: '3D Print' }],
+        taskTags: [
+          assignment('peer-1', 'tag-print', { title: 'Buy new desk lamp' }),
+          assignment('peer-2', 'tag-print', { title: 'Fix printer enclosure' }),
+        ],
+      }),
+    );
+
+    expect(recommendations).toEqual([]);
+  });
+
+  it('does not treat a short title contained in an unrelated long title as similar', () => {
+    const recommendations = recommendTagsForTask(
+      { ...task, title: 'Replace printer filament' },
+      inputs({
+        tags: [{ id: 'tag-print', name: '3D Print' }],
+        taskTags: [assignment('peer', 'tag-print', {
+          title: 'Replace printer filament sensor firmware calibration instructions',
+        })],
+      }),
+    );
+
+    expect(recommendations).toEqual([]);
+  });
+
+  it('matches a tag explicitly named in the description or source list', () => {
+    const recommendations = recommendTagsForTask(
+      { ...task, title: 'Prepare checklist', description: 'Plan the release' },
+      inputs({
+        tags: [
+          { id: 'tag-release', name: 'Release' },
+          { id: 'tag-launch', name: 'Launch' },
+        ],
+      }),
+    );
+
+    expect(names(recommendations)).toEqual(['Release', 'Launch']);
   });
 
   it('uses similar task titles when list evidence is sparse', () => {

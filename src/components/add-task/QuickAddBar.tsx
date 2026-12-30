@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import Image from 'next/image';
 import { Calendar, Check, CheckSquare, ClipboardList, Flame, AlertCircle, Clock, Repeat, Ellipsis, Maximize2, Sparkles, Sun, GitBranch, LoaderCircle, Mic, Square } from 'lucide-react';
-import { CONNECTOR_ICON_PATHS, CONNECTOR_LABELS } from '@/lib/constants/colors';
+import { CONNECTOR_ICON_PATHS, CONNECTOR_LABELS, getConnectorIconPath } from '@/lib/constants/colors';
 import { cn } from '@/lib/utils';
 import { PRIORITY_OPTIONS, getEffortOptions, DEFAULT_EFFORT_MEASURE, getTaskPriorityVisual } from '@/lib/constants/task-formatting';
 import { dropdownVariants } from '@/lib/motion';
@@ -86,7 +86,7 @@ const LazyTaskDetailPanel = dynamic(
 );
 
 function ConnectorIconImg({ type, size = 14 }: { type: string; size?: number }) {
-  const src = CONNECTOR_ICON_PATHS[type];
+  const src = getConnectorIconPath(type, size) ?? CONNECTOR_ICON_PATHS[type];
   if (src) {
     return <Image src={src} alt={type} width={size} height={size} className="flex-shrink-0" />;
   }
@@ -388,8 +388,10 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
   const [modalPrefill, setModalPrefill] = useState<TaskPrefill | undefined>();
   const [mobileCaptureSemantics, setMobileCaptureSemantics] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [inlineToast, setInlineToast] = useState<InlineToast | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastGenerationRef = useRef(0);
   const [listTypeaheadIndex, setListTypeaheadIndex] = useState(0);
   const listTypeaheadScrollRef = useRef<HTMLDivElement>(null);
   // Animation state for the "flying token" when a list is selected
@@ -916,6 +918,7 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
     taskId: string,
     baseSuggestions: QuickSortSuggestion | null = null,
   ) => {
+    const generation = toastGenerationRef.current;
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setInlineToast((previous) => {
       if (!previous || previous.taskIds[0] !== taskId) return previous;
@@ -924,6 +927,7 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
 
     try {
       const fetched = await fetchQuickAddSuggestion({}, taskId);
+      if (generation !== toastGenerationRef.current) return;
       const merged = mergeQuickAddSuggestions(baseSuggestions, fetched);
       setInlineToast((previous) => {
         if (!previous || previous.taskIds[0] !== taskId) return previous;
@@ -946,6 +950,7 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
       scheduleInlineToastDismiss(merged ? 30000 : 5000);
     } catch (error) {
       taskLogger.error('Failed to fetch Quick Add suggestions', { error, taskId });
+      if (generation !== toastGenerationRef.current) return;
       setInlineToast((previous) => {
         if (!previous || previous.taskIds[0] !== taskId) return previous;
         return {
@@ -959,7 +964,7 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
   }, [scheduleInlineToastDismiss]);
 
   const handleSubmit = useCallback(async () => {
-    if (isSubmitting) return;
+    if (submittingRef.current) return;
 
     const parseOptions = {
       ...quickAddPreferences,
@@ -990,6 +995,7 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     try {
       const result = await submitQuickAdd({
@@ -1026,6 +1032,7 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
         setCompoundSplitHint(null);
         const myDaySuffix = myDayActive || result.singleTaskMeta?.addToMyDay ? ' · My Day' : '';
         const toastDestSuffix = `${destination.account ? ` · ${destination.account}` : ''}${myDaySuffix}`;
+        toastGenerationRef.current += 1;
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
         setInlineToast({
           message: getQuickAddSubmissionMessage(result),
@@ -1054,25 +1061,24 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
           void loadQuickAddSuggestions(createdTaskIds[0], nlpHints);
         }
       } else {
-        if (result.retryTasks.length > 0) {
-          const retryTasks = result.retryTasks.map((task) => ({
-            ...task,
-            id: `pending-task-${nextPendingTaskIdRef.current++}`,
-          }));
-          const lastRetryTask = retryTasks[retryTasks.length - 1];
-          const canMoveLastTaskToInput = lastRetryTask.parentIndex === null
-            && !lastRetryTask.parentTaskId
-            && !retryTasks.some((task) => task.parentIndex === retryTasks.length - 1);
-          setPendingTasks(canMoveLastTaskToInput ? retryTasks.slice(0, -1) : retryTasks);
-          setInput(canMoveLastTaskToInput ? lastRetryTask.text : '');
-          setCurrentInputParentTaskId(
-            canMoveLastTaskToInput ? lastRetryTask.parentTaskId : undefined,
-          );
-        } else {
-          setInput('');
-          setCurrentInputParentTaskId(undefined);
-          setPendingTasks([]);
+        // Keep retry identities on the chips, including when a response was lost.
+        setPendingTasks(result.retryTasks.map((task) => ({
+          ...task,
+          id: `pending-task-${nextPendingTaskIdRef.current++}`,
+        })));
+        setInput('');
+        setCurrentInputParentTaskId(undefined);
+        for (const failure of result.failures) {
+          taskLogger.error('Quick Add item could not be saved', {
+            error: failure.error,
+            kind: failure.kind,
+          });
         }
+        const failure = result.failures[0]?.error;
+        toast.error(failure instanceof Error
+          ? failure.message
+          : 'Unable to save. Your items are still pending; press Add to retry.');
+        toastGenerationRef.current += 1;
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
         setInlineToast({
           message: getQuickAddSubmissionMessage(result),
@@ -1087,7 +1093,9 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
       }
     } catch (err) {
       taskLogger.error('Failed to add task', { err });
+      toast.error('Unable to add tasks. Your input has been kept; try again.');
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [
@@ -1098,7 +1106,6 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
     dismissedCompoundSplitInput,
     destination,
     input,
-    isSubmitting,
     loadQuickAddSuggestions,
     myDayActive,
     onTaskAdded,
@@ -1188,6 +1195,11 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
   }, []);
 
   const handleInputChange = useCallback((nextInput: string) => {
+    if (nextInput) {
+      toastGenerationRef.current += 1;
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      setInlineToast(null);
+    }
     const { committed, remaining } = extractPendingTasksForTyping(nextInput);
     setDismissedTypeahead((current) => {
       if (!current) return null;
@@ -1469,6 +1481,7 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
   }, [inlineToast?.suggestions]);
 
   const closeSuggestionReview = useCallback(() => {
+    toastGenerationRef.current += 1;
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setInlineToast(null);
     setTimeout(() => inputHandleRef.current?.focus(), 0);
@@ -1496,6 +1509,7 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
     const currentToast = inlineToast;
     const taskId = currentToast?.taskIds[0];
     if (!taskId || !currentToast) return;
+    const generation = toastGenerationRef.current;
 
     const policy = currentToast.editPolicies[taskId];
     const selectedFields: TaskField[] = [];
@@ -1566,17 +1580,20 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
         });
       }
 
+      onTaskAdded?.();
+      window.dispatchEvent(new CustomEvent('mission-control:task-added'));
+      if (generation !== toastGenerationRef.current) return;
       setInlineToast((previous) => previous
         ? { ...previous, suggestionsApplied: true, suggestionsApplying: false }
         : previous);
-      onTaskAdded?.();
-      window.dispatchEvent(new CustomEvent('mission-control:task-added'));
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       toastTimerRef.current = setTimeout(closeSuggestionReview, 1500);
     } catch (error) {
-      setInlineToast((previous) => previous
-        ? { ...previous, suggestionsApplying: false }
-        : previous);
+      if (generation === toastGenerationRef.current) {
+        setInlineToast((previous) => previous
+          ? { ...previous, suggestionsApplying: false }
+          : previous);
+      }
       const message = error instanceof Error ? error.message : 'Failed to apply suggestions';
       toast.error(message);
     }
@@ -1928,9 +1945,10 @@ export function QuickAddBar({ onTaskAdded }: QuickAddBarProps) {
                 onClick={handleSubmit}
                 aria-label="Add task"
                 disabled={isSubmitting}
+                aria-busy={isSubmitting}
                 className="flex items-center gap-1 px-3 py-1.5 bg-[var(--accent)] text-white text-xs font-semibold rounded-lg hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
               >
-                {isSubmitting ? '...' : '↵ Add'}
+                {isSubmitting ? 'Saving...' : '↵ Add'}
               </button>
             )}
           </div>

@@ -119,7 +119,13 @@ const components: Components = {
   ul: (props) => <ul {...toDomProps(props)} className="my-2 list-disc space-y-1 pl-5" />,
 };
 
-export function AssistantMarkdown({ children }: { children: string }) {
+export function AssistantMarkdown({
+  children,
+  isLinkAllowed,
+}: {
+  children: string;
+  isLinkAllowed?: (href: string) => boolean;
+}) {
   return (
     <div className="min-w-0 max-w-full break-words text-sm text-[var(--text-primary)]">
       <ReactMarkdown
@@ -127,7 +133,10 @@ export function AssistantMarkdown({ children }: { children: string }) {
         components={components}
         remarkPlugins={[remarkGfm]}
         skipHtml
-        urlTransform={safeUrlTransform}
+        urlTransform={(value) => {
+          const href = safeUrlTransform(value);
+          return isLinkAllowed && !isLinkAllowed(href) ? '' : href;
+        }}
       >
         {children}
       </ReactMarkdown>

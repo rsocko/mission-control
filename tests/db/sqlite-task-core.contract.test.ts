@@ -98,6 +98,7 @@ beforeAll(async () => {
         priority: (row.priority ?? 'none') as TaskPriority,
         planningHorizon: (row.planningHorizon ?? null) as 'next' | null,
         dueDate: row.dueDate ?? null,
+        pushCount: row.pushCount ?? 0,
         createdAt: row.createdAt ?? DEFAULT_NOW,
         updatedAt: row.updatedAt ?? DEFAULT_NOW,
         completedAt: row.completedAt ?? null,

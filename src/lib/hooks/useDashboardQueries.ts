@@ -26,8 +26,8 @@ import { fetchAllTasks } from '@/lib/tasks/fetch-all';
 
 // ─── Fetcher helpers ────────────────────────────────────────────────────────
 
-async function fetchJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, { signal });
   if (!res.ok) throw new Error(`Fetch failed: ${url} (${res.status})`);
   return res.json();
 }
@@ -155,7 +155,7 @@ export function useDashboardQueries(taskParams: string) {
     number
   >({
     queryKey: dashboardKeys.tasks(normalizedTaskParams),
-    queryFn: async ({ pageParam }) => {
+    queryFn: async ({ pageParam, signal }) => {
       const params = new URLSearchParams(normalizedTaskParams);
       const requestedCount = Number(params.get('limit')) || PAGE_SIZE;
       const retainedCount = pageParam === 0
@@ -171,7 +171,7 @@ export function useDashboardQueries(taskParams: string) {
         const pageParams = new URLSearchParams(params);
         pageParams.set('offset', String(offset));
         pageParams.set('limit', String(limit));
-        return fetchJson<TaskListResponseDto>(`/api/tasks?${pageParams.toString()}`);
+        return fetchJson<TaskListResponseDto>(`/api/tasks?${pageParams.toString()}`, signal);
       }));
 
       return flattenTaskPages({
@@ -195,15 +195,15 @@ export function useDashboardQueries(taskParams: string) {
 
   const projectsQuery = useQuery({
     queryKey: dashboardKeys.projects(),
-    queryFn: () => fetchJson<HubProjectListResponseDto>('/api/hub-projects?includePhases=true')
+    queryFn: ({ signal }) => fetchJson<HubProjectListResponseDto>('/api/hub-projects?includePhases=true', signal)
       .then(d => d.projects || []),
     staleTime: 60 * 1000, // projects rarely change
   });
 
   const myDayIdsQuery = useQuery({
     queryKey: dashboardKeys.myDayIds(today),
-    queryFn: () =>
-      fetchJson<{ items: Array<{ taskId: string; status: string }> }>(`/api/my-day?date=${today}`)
+    queryFn: ({ signal }) =>
+      fetchJson<{ items: Array<{ taskId: string; status: string }> }>(`/api/my-day?date=${today}`, signal)
         .then((data) => {
           const items = data.items || [];
           return {
@@ -216,8 +216,8 @@ export function useDashboardQueries(taskParams: string) {
 
   const connectorsQuery = useQuery({
     queryKey: dashboardKeys.connectors(),
-    queryFn: async () => {
-      const data = await fetchJson<ConnectorsResponse>('/api/connectors');
+    queryFn: async ({ signal }) => {
+      const data = await fetchJson<ConnectorsResponse>('/api/connectors', signal);
       const connectors = data.connectors || [];
       const syncStatus: SyncStatusEntry[] = connectors.map(c => ({
         id: c.id,

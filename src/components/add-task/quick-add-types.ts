@@ -14,6 +14,7 @@ export interface QuickAddDestination {
 
 export interface QuickAddPendingTask {
   id: string;
+  idempotencyKey?: string;
   text: string;
   parentIndex: number | null;
   /** Existing parent ID used when retrying a subtask after its parent was created. */

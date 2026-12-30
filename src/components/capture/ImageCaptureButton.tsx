@@ -33,13 +33,13 @@ export function ImageCaptureButton({
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
+    <>
+      <div className="col-start-2 row-start-1 flex min-w-0 gap-2">
         <button
           type="button"
           disabled={disabled}
           onClick={() => cameraInput.current?.click()}
-          className="sm:hidden min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-3 text-xs font-medium text-[var(--text-secondary)] disabled:opacity-50 flex items-center gap-2"
+          className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-2.5 text-xs font-medium text-[var(--text-secondary)] disabled:opacity-50 sm:hidden"
           aria-label="Take a photo"
         >
           <Camera size={16} />
@@ -49,11 +49,11 @@ export function ImageCaptureButton({
           type="button"
           disabled={disabled}
           onClick={() => pickerInput.current?.click()}
-          className="min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-3 text-xs font-medium text-[var(--text-secondary)] disabled:opacity-50 flex items-center gap-2"
+          className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] px-2.5 text-xs font-medium text-[var(--text-secondary)] disabled:opacity-50"
           aria-label="Choose an image"
         >
           <ImagePlus size={16} />
-          <span className="sm:hidden">Photo library</span>
+          <span className="sm:hidden">Photo</span>
           <span className="hidden sm:inline">Choose image</span>
         </button>
       </div>
@@ -77,7 +77,7 @@ export function ImageCaptureButton({
       />
 
       {file && previewUrl && (
-        <div className="relative overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-1)]">
+        <div className="relative col-span-full row-start-3 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-1)]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={previewUrl}
@@ -99,7 +99,7 @@ export function ImageCaptureButton({
         </div>
       )}
 
-      {error && <p role="alert" className="text-xs text-[var(--danger)]">{error}</p>}
-    </div>
+      {error && <p role="alert" className="col-span-full row-start-4 text-xs text-[var(--danger)]">{error}</p>}
+    </>
   );
 }

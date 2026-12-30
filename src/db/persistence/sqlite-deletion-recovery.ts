@@ -94,7 +94,7 @@ export async function archiveAndDeleteTask(
 ): Promise<{ snapshotId: string; taskTitle: string; sourceId: string } | null> {
   return runTransaction((tx) => {
     const task = tx.select().from(tasks).where(eq(tasks.id, taskId)).limit(1).get();
-    if (!task) return null;
+    if (!task || task.syncStatus === 'source_recurrence_pending') return null;
     if (expectedGitHubFence) {
       if (
         task.connectorType !== 'github-issues'

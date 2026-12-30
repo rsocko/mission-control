@@ -1,3 +1,8 @@
+import { vi } from 'vitest';
+
+// Tests invoke captured callbacks explicitly to simulate the response completing.
+export const after = vi.fn<(callback: () => void | Promise<void>) => void>();
+
 export class NextResponse extends Response {
   static next() {
     return new NextResponse(null, { status: 200 });

@@ -11,6 +11,7 @@ export class DocClientRequestError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly code?: string,
   ) {
     super(message);
     this.name = 'DocClientRequestError';
@@ -110,9 +111,22 @@ export function createDocumentClient(options: DocClientOptions): DocClient {
     });
     if (!response.ok) {
       const detail = (await response.text()).trim();
+      let code: string | undefined;
+      try {
+        const payload: unknown = JSON.parse(detail);
+        if (payload && typeof payload === 'object' && 'error' in payload) {
+          const error = payload.error;
+          if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') {
+            code = error.code;
+          }
+        }
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+      }
       throw new DocClientRequestError(
         `OWL request failed: ${response.status} ${response.statusText}${detail ? ` - ${detail}` : ''}`,
         response.status,
+        code,
       );
     }
     return response;

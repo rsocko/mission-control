@@ -34,6 +34,7 @@ export interface SeedTask {
   priority?: string;
   planningHorizon?: string | null;
   dueDate?: string | null;
+  pushCount?: number;
   createdAt?: string;
   updatedAt?: string;
   completedAt?: string | null;
@@ -1673,8 +1674,106 @@ export function describeTaskCoreContract(
         expect(await harness.countOutboxEvents(event.stableKey)).toBe(1);
       });
 
+      it('keeps source recurrence writes reserved until the owning operation resolves', async () => {
+        await harness.insertTasks([{
+          id: 'source-recurrence',
+          connectorType: 'microsoft-todo',
+          sourceId: 'list:task',
+          updatedAt: NOW,
+        }]);
+        const reservedAt = '2026-08-05T12:01:00.000Z';
+        const base = {
+          taskId: 'source-recurrence',
+          expectedStatusForTerminalTransition: null,
+        };
+        expect(await harness.persistence.mutations.mutateTask({
+          ...base,
+          expectedUpdatedAt: NOW,
+          now: reservedAt,
+          sourceRecurrenceFence: { action: 'reserve', token: 'operation-1' },
+          patch: {
+            syncStatus: 'source_recurrence_pending',
+            metadata: { sourceRecurrenceWrite: { token: 'operation-1', phase: 'reserved' } },
+          },
+        })).toMatchObject({ kind: 'committed' });
+
+        expect(await harness.persistence.mutations.mutateTask({
+          ...base,
+          expectedUpdatedAt: reservedAt,
+          now: '2026-08-05T12:02:00.000Z',
+          patch: { status: 'done' },
+        })).toMatchObject({ kind: 'revision-conflict' });
+        expect(await harness.persistence.mutations.mutateTask({
+          ...base,
+          expectedUpdatedAt: reservedAt,
+          now: '2026-08-05T12:02:00.000Z',
+          sourceRecurrenceFence: { action: 'resolve', token: 'wrong-token' },
+          patch: { syncStatus: 'synced', metadata: {} },
+        })).toMatchObject({ kind: 'revision-conflict' });
+        expect(await harness.persistence.mutations.mutateTask({
+          ...base,
+          expectedUpdatedAt: reservedAt,
+          now: '2026-08-05T12:03:00.000Z',
+          sourceRecurrenceFence: { action: 'resolve', token: 'operation-1' },
+          patch: { syncStatus: 'synced', metadata: {} },
+        })).toMatchObject({ kind: 'committed', task: { syncStatus: 'synced' } });
+      });
+
+      it('serializes Microsoft To Do list moves with source recurrence writes', async () => {
+        await harness.insertTasks([{
+          id: 'source-move-fence',
+          connectorType: 'microsoft-todo',
+          sourceId: 'old-list:task',
+          sourceListId: 'old-list',
+          updatedAt: NOW,
+        }]);
+        const base = { taskId: 'source-move-fence', expectedStatusForTerminalTransition: null };
+        const reservedAt = '2026-08-05T12:01:00.000Z';
+        const marker = { sourceListMoveWrite: { token: 'move-1', phase: 'reserved' } };
+        const context = await harness.persistence.organization.getTaskMoveToListContext('source-move-fence');
+        if (!context) throw new Error('Expected source move task');
+        expect(await harness.persistence.organization.findTaskMoveToListBySource(
+          context.connectorInstanceId, 'old-list:task',
+        )).toMatchObject({ id: 'source-move-fence' });
+        expect(await harness.persistence.mutations.mutateTask({
+          ...base, expectedUpdatedAt: NOW, now: reservedAt,
+          sourceRecurrenceFence: { action: 'reserve-move', token: 'move-1' },
+          patch: { syncStatus: 'source_recurrence_pending', metadata: marker },
+        })).toMatchObject({ kind: 'committed' });
+
+        expect(await harness.persistence.mutations.mutateTask({
+          ...base, expectedUpdatedAt: reservedAt, now: '2026-08-05T12:02:00.000Z',
+          sourceRecurrenceFence: { action: 'reserve', token: 'recurrence-1' },
+          patch: {
+            syncStatus: 'source_recurrence_pending',
+            metadata: { sourceRecurrenceWrite: { token: 'recurrence-1', phase: 'reserved' } },
+          },
+        })).toMatchObject({ kind: 'revision-conflict' });
+        expect(await harness.persistence.mutations.mutateTask({
+          ...base, expectedUpdatedAt: reservedAt, now: '2026-08-05T12:02:00.000Z',
+          sourceRecurrenceFence: { action: 'resolve-move', token: 'wrong-token' },
+          patch: { syncStatus: 'synced', metadata: {}, sourceId: 'new-list:task', sourceListId: 'new-list' },
+        })).toMatchObject({ kind: 'revision-conflict' });
+        expect(await harness.persistence.mutations.mutateTask({
+          ...base, expectedUpdatedAt: reservedAt, now: '2026-08-05T12:03:00.000Z',
+          sourceRecurrenceFence: { action: 'resolve-move', token: 'move-1' },
+          patch: { syncStatus: 'synced', metadata: {}, sourceId: 'new-list:task', sourceListId: 'new-list' },
+        })).toMatchObject({
+          kind: 'committed',
+          task: { syncStatus: 'synced', sourceId: 'new-list:task', sourceListId: 'new-list' },
+        });
+        expect(await harness.persistence.organization.findTaskMoveToListBySource(
+          context.connectorInstanceId, 'old-list:task',
+        )).toBeNull();
+      });
+
       it('creates one recurrence successor and copies local relationships', async () => {
-        await harness.insertTasks([{ id: 'task-recurring', updatedAt: NOW }]);
+        await harness.insertTasks([{
+          id: 'task-recurring',
+          updatedAt: NOW,
+          pushCount: 3,
+          snoozedUntil: '2026-09-01T12:00:00.000Z',
+        }]);
         await harness.insertTags([{ id: 'tag-recurring', name: 'Recurring', slug: 'recurring' }]);
         await harness.insertTaskTags([{ taskId: 'task-recurring', tagId: 'tag-recurring' }]);
         await harness.insertProjects([{ id: 'project-recurring', name: 'Recurring Project' }]);
@@ -1735,6 +1834,14 @@ export function describeTaskCoreContract(
         expect(first).toMatchObject({
           kind: 'committed',
           recurrenceNextTaskId: 'task-successor',
+        });
+        expect(await harness.persistence.ancillary.getTask('task-successor')).toMatchObject({
+          pushCount: 0,
+          snoozedUntil: null,
+        });
+        expect(await harness.persistence.ancillary.getTask('task-recurring')).toMatchObject({
+          pushCount: 3,
+          snoozedUntil: '2026-09-01T12:00:00.000Z',
         });
         expect(await harness.listTaskTagIds('task-successor')).toEqual(['tag-recurring']);
         expect(await harness.listTaskProjectIds('task-successor')).toEqual(['project-recurring']);

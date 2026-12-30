@@ -268,7 +268,7 @@ describe('dashboard state modules', () => {
     const { result } = renderHook(() => useDashboardUiState());
 
     expect(result.current.state.selectedTaskId).toBe('task-1');
-    expect(result.current.state.detailMode).toBe('dialog');
+    expect(result.current.state.detailMode).toBe('panel');
     act(() => result.current.actions.toggleSection('sources'));
     expect(result.current.state.collapsedSections.has('sources')).toBe(true);
     expect(useDashboardViewStore.getState().collapsedSections).toEqual(['sources']);

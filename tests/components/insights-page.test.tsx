@@ -11,6 +11,7 @@ const { pushSpy, replaceSpy, setSearchParams, getSearchParams } = vi.hoisted(() 
     getSearchParams: () => searchParams,
   };
 });
+const mobile = vi.hoisted(() => ({ value: false }));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
@@ -89,6 +90,23 @@ vi.mock('@/components/insights/ProductivityPatterns', () => ({
 vi.mock('@/components/insights/FlowInsightsSection', () => ({
   FlowInsightsSection: () => <section aria-label="Flow reports">Flow reports</section>,
 }));
+vi.mock('@/components/task-detail/TaskDetailPanel', () => ({
+  TaskDetailPanel: ({ taskId, onClose, onUpdate }: {
+    taskId: string;
+    onClose: () => void;
+    onUpdate: () => void;
+  }) => (
+    <div role="dialog" aria-label="Task details">
+      {taskId}
+      <button onClick={() => onUpdate()}>Update task</button>
+      <button onClick={onClose}>Close task</button>
+    </div>
+  ),
+}));
+vi.mock('@/components/ui/MobileSheet', () => ({
+  MobileSheet: ({ isOpen, children }: { isOpen: boolean; children: React.ReactNode }) => isOpen ? children : null,
+}));
+vi.mock('@/lib/hooks/useIsMobile', () => ({ useIsMobile: () => mobile.value }));
 
 vi.mock('@/components/ui/AnimatedCounter', () => ({
   AnimatedCounter: ({ value, className }: { value: number; className?: string }) => (
@@ -131,6 +149,10 @@ const insightsPayload = {
     snoozeExtensions: 0,
     totalDaysDeferred: 12,
     averageDaysPerPush: 4,
+    dailySignals: [
+      { date: '2026-07-26', count: 3 },
+      { date: '2026-07-27', count: 2 },
+    ],
     topTasks: [{
       id: 'task-1',
       title: 'Clarify launch plan',
@@ -242,6 +264,19 @@ function insightsRequestForSection(section: string): URL {
 }
 
 describe('InsightsPage', () => {
+  it('opens task details without navigation on mobile', async () => {
+    mobile.value = true;
+    try {
+      const { default: InsightsPage } = await import('@/app/insights/page');
+      render(<InsightsPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Open Clarify launch plan' }));
+      expect(screen.getByRole('dialog', { name: 'Task details' })).toHaveTextContent('task-1');
+      expect(pushSpy).not.toHaveBeenCalled();
+    } finally {
+      mobile.value = false;
+    }
+  });
+
   it('replaces each group skeleton as that group finishes loading', async () => {
     let resolveSummary!: (response: Response) => void;
     const summaryResponse = new Promise<Response>(resolve => {
@@ -299,10 +334,21 @@ describe('InsightsPage', () => {
     expect(screen.getByText('Planning friction')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Planning friction' })).toHaveAttribute('id', 'planning-friction');
     expect(screen.getByText('Most affected tasks')).toBeInTheDocument();
+    expect(screen.getByText('Signal types')).toBeInTheDocument();
+    expect(screen.getByText('Snooze extensions')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Daily planning friction signals' })).toHaveTextContent('2026-07-26');
     expect(screen.queryByText('Most shifted tasks')).not.toBeInTheDocument();
     expect(screen.getByText('Clarify launch plan')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open Clarify launch plan' }));
-    expect(pushSpy).toHaveBeenCalledWith('/today?taskId=task-1');
+    expect(screen.getByRole('dialog', { name: 'Task details' })).toHaveTextContent('task-1');
+    expect(pushSpy).not.toHaveBeenCalled();
+    const callsBeforeUpdate = fetchSpy.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Update task' }));
+    await waitFor(() => expect(fetchSpy.mock.calls.length).toBeGreaterThanOrEqual(callsBeforeUpdate + 4));
+    expect(screen.getByText('Clarify launch plan')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close task' }));
+    expect(screen.queryByRole('dialog', { name: 'Task details' })).not.toBeInTheDocument();
+    expect(screen.getByText('Clarify launch plan')).toBeInTheDocument();
   });
 
   it('requests routine activity in the browser timezone', async () => {

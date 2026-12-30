@@ -2,7 +2,9 @@
 
 import React from 'react';
 import Image from 'next/image';
-import { Bot, Check, Globe, CheckCircle2, PanelLeftClose, PanelLeftOpen, Search, ChevronRight, Sun, ChevronsUpDown, ChevronsDownUp, FolderOpen, List, Flame, Star, Clock, User, Tag, Bookmark, Sparkles, Settings2, Eye, EyeOff, X, Hourglass, Inbox, CalendarDays, CalendarX2, Filter, Pencil, Pin, PinOff, Plus, Repeat, Trash2 } from 'lucide-react';
+import * as ContextMenu from '@radix-ui/react-context-menu';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { Bot, Check, Globe, CheckCircle2, PanelLeftClose, PanelLeftOpen, Search, ChevronRight, Sun, ChevronsUpDown, ChevronsDownUp, FolderOpen, List, Flame, Star, Clock, User, Tag, Bookmark, Sparkles, Settings2, Eye, EyeOff, X, Hourglass, Inbox, CalendarDays, CalendarX2, Filter, Pencil, Pin, PinOff, Plus, Repeat, Trash2, MoreHorizontal } from 'lucide-react';
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter';
 import { IconRenderer } from '@rsocko/icon-picker/renderer';
 import {
@@ -933,57 +935,71 @@ function SourceListNavRow({
   const shortcut = taskShortcutFromList(source, sourceList);
   const showDedicatedIcon = Boolean(resolveSourceListIconValue(sourceList))
     || (source.type === 'github-issues' && sourceList.type === 'repo');
-  const [actionsVisible, setActionsVisible] = React.useState(false);
+  const menuClassName = 'z-50 min-w-40 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] p-1 shadow-xl';
+  const itemClassName = 'flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-xs text-[var(--text-secondary)] outline-none data-[highlighted]:bg-[var(--surface-2)] data-[highlighted]:text-[var(--text-primary)] [@media(pointer:coarse)]:min-h-11';
+  const pinAction = (
+    <>
+      {pinned ? <PinOff size={13} /> : <Pin size={13} />}
+      {pinned ? 'Unpin from task navigation' : 'Pin to task navigation'}
+    </>
+  );
   return (
-    <div
-      className="relative flex items-center"
-      onMouseEnter={() => setActionsVisible(true)}
-      onMouseLeave={() => setActionsVisible(false)}
-      onFocusCapture={() => setActionsVisible(true)}
-      onBlurCapture={(event) => {
-        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
-          setActionsVisible(false);
-        }
-      }}
-    >
-      <button
-        type="button"
-        onClick={onSelect}
-        className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded px-2 py-1 text-xs transition-colors ${
-          active
-            ? 'bg-[var(--accent)]/15 text-[var(--accent)] font-medium'
-            : 'text-[var(--text-secondary)] hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)]'
-        }`}
-      >
-        <span className="inline-flex min-w-0 items-center gap-1">
-          {showDedicatedIcon && (
-            <SourceListIcon connectorType={source.type} list={sourceList} />
-          )}
-          <span className="truncate">{sourceList.name}</span>
-          {sourceList.selectedForSync === false && (
-            <span className="shrink-0 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-xs uppercase tracking-wide text-amber-400">
-              Not syncing
-            </span>
-          )}
-        </span>
-        {sourceList.taskCount > 0 && (
-          <AnimatedCounter
-            value={sourceList.taskCount}
-            className={`ml-auto w-8 shrink-0 text-right text-xs tabular-nums text-[var(--text-muted)] transition-opacity ${
-              actionsVisible ? 'opacity-0' : 'opacity-100'
+    <div className="flex items-center">
+      <ContextMenu.Root>
+        <ContextMenu.Trigger asChild>
+          <button
+            type="button"
+            onClick={onSelect}
+            className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded px-2 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+              active
+                ? 'bg-[var(--accent)]/15 text-[var(--accent)] font-medium'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)]'
             }`}
-          />
-        )}
-      </button>
-      <div className="absolute inset-y-0 right-1 flex items-center">
-        <TaskShortcutPinButton
-          shortcut={shortcut}
-          pinned={pinned}
-          onToggle={onTogglePinned}
-          visible={actionsVisible}
-          revealClassName=""
-        />
-      </div>
+          >
+            <span className="inline-flex min-w-0 items-center gap-1">
+              {showDedicatedIcon && (
+                <SourceListIcon connectorType={source.type} list={sourceList} />
+              )}
+              <span className="truncate">{sourceList.name}</span>
+              {sourceList.selectedForSync === false && (
+                <span className="shrink-0 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-xs uppercase tracking-wide text-amber-400">
+                  Not syncing
+                </span>
+              )}
+            </span>
+            <AnimatedCounter
+              value={sourceList.taskCount}
+              className="ml-auto w-8 shrink-0 text-right text-xs tabular-nums text-[var(--text-muted)]"
+            />
+          </button>
+        </ContextMenu.Trigger>
+        <ContextMenu.Portal>
+          <ContextMenu.Content className={menuClassName} collisionPadding={8}>
+            <ContextMenu.Item className={itemClassName} onSelect={() => onTogglePinned(shortcut)}>
+              {pinAction}
+            </ContextMenu.Item>
+          </ContextMenu.Content>
+        </ContextMenu.Portal>
+      </ContextMenu.Root>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
+          <button
+            type="button"
+            aria-label={`Actions for ${sourceList.name}`}
+            title={`Actions for ${sourceList.name}`}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+          >
+            <MoreHorizontal size={14} aria-hidden="true" />
+          </button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content className={menuClassName} align="end" sideOffset={4} collisionPadding={8}>
+            <DropdownMenu.Item className={itemClassName} onSelect={() => onTogglePinned(shortcut)}>
+              {pinAction}
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
     </div>
   );
 }

@@ -1,6 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskMoveDialog } from '@/components/task-detail/TaskMoveDialog';
+import { MobileSheet } from '@/components/ui/MobileSheet';
 import { ApiRequestError } from '@/lib/api/tasks';
 
 const mockPreviewTaskMove = vi.hoisted(() => vi.fn());
@@ -14,6 +17,33 @@ vi.mock('@/lib/api/tasks', async (importOriginal) => {
     executeTaskMove: mockExecuteTaskMove,
   };
 });
+
+function MobileMoveHarness() {
+  const [moving, setMoving] = useState(false);
+  const [open, setOpen] = useState(true);
+  return (
+    <MobileSheet isOpen={open} onClose={() => setOpen(false)} ariaLabel="Task details">
+      <input aria-label="Task title" />
+      <button onClick={() => setMoving(true)}>Move source</button>
+      <button onClick={() => setOpen(false)}>Close task</button>
+      {moving && createPortal(
+        <TaskMoveDialog
+          taskId="task-1"
+          taskTitle="Private task title"
+          sourceConnectorType="local"
+          writableConnectors={[{
+            id: 'inst-2',
+            type: 'microsoft-todo',
+            name: 'Microsoft To Do',
+          }]}
+          onClose={() => setMoving(false)}
+          onSuccess={() => {}}
+        />,
+        document.body,
+      )}
+    </MobileSheet>
+  );
+}
 
 describe('TaskMoveDialog errors', () => {
   beforeEach(() => {
@@ -50,6 +80,70 @@ describe('TaskMoveDialog errors', () => {
       'INTERNAL_ERROR',
       'd1a109ab',
     ));
+  });
+
+  it('keeps a portaled move dialog interactive above the mobile sheet', async () => {
+    render(<MobileMoveHarness />);
+    const opener = screen.getByRole('button', { name: 'Move source' });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const dialog = screen.getByRole('dialog', { name: 'Private task title' });
+    const connector = within(dialog).getByRole('button', { name: /Microsoft To Do/i });
+    await waitFor(() => expect(getComputedStyle(dialog).pointerEvents).toBe('auto'));
+    expect(document.body.style.pointerEvents).toBe('none');
+    expect(getComputedStyle(opener.closest('[role="dialog"]')!).pointerEvents).toBe('none');
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+
+    fireEvent.pointerDown(connector, { pointerType: 'touch' });
+    fireEvent.click(connector);
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Tasks' }));
+    await waitFor(() => expect(mockPreviewTaskMove).toHaveBeenCalledTimes(2));
+    expect(within(dialog).getByRole('button', { name: /Review field mapping/i })).toBeEnabled();
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Private task title' })).not.toBeInTheDocument());
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(document.body.style.pointerEvents).toBe('none');
+    expect(screen.getByRole('dialog', { name: 'Task details' })).toBeInTheDocument();
+  });
+
+  it('traps focus in the move dialog and releases pointer blocking when both dialogs close', async () => {
+    render(<MobileMoveHarness />);
+    const opener = screen.getByRole('button', { name: 'Move source' });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const dialog = screen.getByRole('dialog', { name: 'Private task title' });
+    const close = within(dialog).getByRole('button', { name: 'Close move dialog' });
+    await waitFor(() => expect(close).toHaveFocus());
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    expect(within(dialog).getByRole('button', { name: /Microsoft To Do/i })).toHaveFocus();
+
+    fireEvent.click(close);
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(document.body.style.pointerEvents).toBe('none');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close task' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(document.body.style.pointerEvents).not.toBe('none'));
+  });
+
+  it('dismisses only the move dialog when its backdrop is tapped', async () => {
+    render(<MobileMoveHarness />);
+    const opener = screen.getByRole('button', { name: 'Move source' });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const dialog = screen.getByRole('dialog', { name: 'Private task title' });
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Close move dialog' })).toHaveFocus());
+    const backdrop = dialog.parentElement!;
+    fireEvent.pointerDown(backdrop, { pointerType: 'touch', button: 0 });
+    fireEvent.click(backdrop);
+
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(screen.getByRole('dialog', { name: 'Task details' })).toBeInTheDocument();
   });
 
   it('shows a generic move error with a compact trace reference', async () => {

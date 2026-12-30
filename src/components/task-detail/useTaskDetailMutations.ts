@@ -37,6 +37,7 @@ import {
   addTaskToProject,
   deleteTask as deleteTaskRequest,
   fetchMicroStatusSuggestion,
+  fetchTaskDetail,
   fetchTagOptions,
   patchTask,
   removeTaskFromProject,
@@ -122,6 +123,8 @@ export function useTaskDetailMutations({
   const [skippingToCurrent, setSkippingToCurrent] = useState(false);
   const [reminderSaving, setReminderSaving] = useState(false);
   const [recurrenceOptionsSaving, setRecurrenceOptionsSaving] = useState(false);
+  const [sourceRecurrenceSaving, setSourceRecurrenceSaving] = useState(false);
+  const sourceRecurrenceSavingRef = useRef(false);
   const recurrenceOptionsSavingRef = useRef(false);
   const [microStatusSuggestion, setMicroStatusSuggestion] = useState<MicroStatusSuggestion | null>(null);
   const [showMicroStatusPicker, setShowMicroStatusPicker] = useState(false);
@@ -338,7 +341,8 @@ export function useTaskDetailMutations({
     const mutationVersion = (fieldMutationVersionsRef.current.status ?? 0) + 1;
     fieldMutationVersionsRef.current.status = mutationVersion;
     setTask((prev) => prev ? { ...prev, status, statusReason: null } : prev);
-    onUpdate?.({ status, statusReason: null });
+    // The host refreshes the list on update; avoid fetching before cancellation is saved.
+    if (status !== 'cancelled') onUpdate?.({ status, statusReason: null });
     const result = await patchTask(taskId, { status });
     if (!result.ok) {
       if (fieldMutationVersionsRef.current.status === mutationVersion) {
@@ -349,7 +353,9 @@ export function useTaskDetailMutations({
               statusReason: previousStatusReason ?? prev.statusReason,
             }
           : prev);
-        onUpdate?.({ status: previousStatus, statusReason: previousStatusReason });
+        if (status !== 'cancelled') {
+          onUpdate?.({ status: previousStatus, statusReason: previousStatusReason });
+        }
         toast.error('Failed to update task status');
       }
       return;
@@ -360,7 +366,8 @@ export function useTaskDetailMutations({
     > | undefined;
     if (fieldMutationVersionsRef.current.status === mutationVersion) {
       setTask((prev) => prev ? { ...prev, ...(reminder ?? {}) } : prev);
-      onUpdate?.();
+      if (status === 'cancelled') onUpdate?.({ status, statusReason: null });
+      else onUpdate?.();
       notifyNavigationCountsChanged();
       if (status === 'done') notifyTaskCompleted();
     }
@@ -761,6 +768,47 @@ export function useTaskDetailMutations({
     } : prev);
   }, [saveField, setTask]);
 
+  const handleSourceRecurrenceWrite = useCallback(async (
+    action: 'write' | 'reconcile',
+    recurrence?: string | null,
+  ): Promise<string | null> => {
+    if (sourceRecurrenceSavingRef.current || !task) return 'A source update is already in progress.';
+    sourceRecurrenceSavingRef.current = true;
+    setSourceRecurrenceSaving(true);
+    let error: string | null = null;
+    try {
+      const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/source-recurrence`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, recurrence, expectedUpdatedAt: task.updatedAt }),
+      });
+      const data: unknown = await response.json();
+      if (!response.ok) {
+        const detail = data && typeof data === 'object'
+          ? Reflect.get(data, 'error') ?? Reflect.get(data, 'message')
+          : null;
+        error = typeof detail === 'string' ? detail : 'The source update could not be confirmed.';
+      }
+    } catch {
+      error = 'The source update could not be confirmed. Refresh and check its outcome before retrying.';
+    }
+    try {
+      const refreshed = await fetchTaskDetail(taskId);
+      if (!refreshed) throw new Error('Task not found');
+      setTask((previous) => previous?.id === taskId ? refreshed : previous);
+      onUpdate?.();
+    } catch {
+      error = 'Could not refresh the task. Reopen it before making another change.';
+      setTask((previous) => previous?.id === taskId && previous.sourceRecurrenceWrite
+        ? { ...previous, sourceRecurrenceWrite: { available: false, pending: true } }
+        : previous);
+    } finally {
+      sourceRecurrenceSavingRef.current = false;
+      setSourceRecurrenceSaving(false);
+    }
+    return error;
+  }, [onUpdate, setTask, task, taskId]);
+
   const handleRecurrenceModeChange = useCallback(async (recurrenceMode: 'schedule' | 'completion') => {
     if (!ensureFieldsEditable('recurrence')) return;
     const result = await patchTask(taskId, { recurrenceMode });
@@ -963,6 +1011,8 @@ export function useTaskDetailMutations({
     handleRecurrenceModeChange,
     handleRecurrenceOptionsChange,
     recurrenceOptionsSaving,
+    sourceRecurrenceSaving,
+    handleSourceRecurrenceWrite,
     handleMicroStatusChange,
     requestMicroStatusSuggestion,
     dismissMicroStatusSuggestion,

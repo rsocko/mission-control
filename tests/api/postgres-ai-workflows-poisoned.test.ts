@@ -69,7 +69,14 @@ const orchestration = vi.hoisted(() => ({
     }
     return {
       text,
-      output: {
+      output: system.includes('"what\'s next" advisor') ? {
+        recommendations: [{
+          kind: 'task',
+          taskId: 'task-energy',
+          strongestSignals: 'High importance',
+          action: 'Start the task',
+        }],
+      } : {
         subtasks: [{
           title: 'Implement the change',
           description: 'Complete the implementation',
@@ -866,8 +873,10 @@ describe('poisoned-SQLite AI workflow web surface', () => {
     expect((await tags.GET()).status).toBe(200);
     expect((await priority.GET()).status).toBe(200);
     expect((await microStatus.GET()).status).toBe(200);
-    expect((await whatsNext.GET(new Request('http://localhost/api/ai/whats-next'))).status)
-      .toBe(200);
+    const nextTaskResponse = await whatsNext.GET(new Request('http://localhost/api/ai/whats-next'));
+    expect(nextTaskResponse.status).toBe(200);
+    expect((await nextTaskResponse.json()).recommendation)
+      .toContain('[Deep work](/tasks/task-energy)');
     expect((await plan.POST(new Request('http://localhost/api/ai/plan-day', {
       method: 'POST',
       body: '{}',

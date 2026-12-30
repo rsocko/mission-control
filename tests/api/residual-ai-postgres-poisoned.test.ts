@@ -112,6 +112,7 @@ const snapshot = {
     snoozeExtensions: 0,
     totalDaysDeferred: 0,
     averageDaysPerPush: 0,
+    dailySignals: [],
     topTasks: [],
     topLists: [],
     topTags: [],

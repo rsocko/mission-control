@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, CheckCircle2, AlertTriangle, Info, X, ChevronRight, Loader2, Shield, Copy, Scissors, Search, ChevronDown } from 'lucide-react';
 import Image from 'next/image';
@@ -12,7 +13,7 @@ import {
   type MovePreviewResponse,
   type MoveFieldMapping,
 } from '@/lib/api/tasks';
-import { LOCAL_CONNECTOR_ICON_PATH } from '@/lib/constants/colors';
+import { getConnectorIconPath, LOCAL_CONNECTOR_ICON_PATH } from '@/lib/constants/colors';
 import { getConnectorDisplayName } from '@/lib/connectors/display-name';
 import { modalContent, modalOverlay } from '@/lib/motion';
 
@@ -299,6 +300,7 @@ export function TaskMoveDialog({
   const [executing, setExecuting] = useState(false);
   const [executeError, setExecuteError] = useState<{ message: string; traceId?: string } | null>(null);
   const [listSearch, setListSearch] = useState('');
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   // When a connector is chosen, auto-load preview so Step 2 shows quickly
   const loadPreview = useCallback(
@@ -374,25 +376,41 @@ export function TaskMoveDialog({
   const canProceedToMapping =
     !!selectedConnector && !!selectedListId && !loadingPreview && !previewError && !!preview;
 
-  const iconSrc = selectedConnector ? CONNECTOR_ICONS[selectedConnector.type] : null;
+  const iconSrc = selectedConnector
+    ? getConnectorIconPath(selectedConnector.type, 16) ?? CONNECTOR_ICONS[selectedConnector.type]
+    : null;
   const lossyFields = preview?.fieldMappings
     .filter((mapping) => mapping.status === 'lossy' || mapping.status === 'dropped')
     .map((mapping) => formatFieldLabel(mapping.field)) ?? [];
 
   return (
+    <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog.Overlay asChild>
     <motion.div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm"
       variants={modalOverlay}
       initial="hidden"
       animate="show"
       exit="exit"
-      onClick={onClose}
     >
+      <Dialog.Content
+        asChild
+        aria-describedby={undefined}
+        onOpenAutoFocus={() => {
+          previousFocusRef.current = document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (previousFocusRef.current?.isConnected) {
+            previousFocusRef.current.focus();
+          }
+        }}
+      >
       <motion.div
         className="relative w-full max-w-md bg-[var(--surface-1)] border border-[var(--border)] rounded-2xl shadow-2xl overflow-hidden"
-        role="dialog"
         aria-modal="true"
-        aria-labelledby="task-move-dialog-title"
         variants={modalContent}
         initial="hidden"
         animate="show"
@@ -403,10 +421,13 @@ export function TaskMoveDialog({
         <div className="flex items-start justify-between p-5 border-b border-[var(--border-subtle)]">
           <div className="flex-1 min-w-0">
             <p className="text-xs text-[var(--text-muted)] mb-0.5">Moving task</p>
-            <h2 id="task-move-dialog-title" className="text-sm font-semibold text-[var(--text-primary)] truncate">{taskTitle}</h2>
+            <Dialog.Title asChild>
+              <h2 className="text-sm font-semibold text-[var(--text-primary)] truncate">{taskTitle}</h2>
+            </Dialog.Title>
           </div>
           <button
             onClick={onClose}
+            aria-label="Close move dialog"
             className="ml-3 p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-2)] transition-colors"
           >
             <X size={16} />
@@ -467,7 +488,7 @@ export function TaskMoveDialog({
                   <div className="space-y-2 max-h-72 overflow-y-auto">
                     {writableConnectors.map((connector) => {
                       const isSelected = selectedConnector?.id === connector.id;
-                      const icon = CONNECTOR_ICONS[connector.type];
+                      const icon = getConnectorIconPath(connector.type, 16) ?? CONNECTOR_ICONS[connector.type];
                       return (
                         <div key={connector.id} className="rounded-xl border border-[var(--border)] overflow-hidden">
                           <button
@@ -479,7 +500,14 @@ export function TaskMoveDialog({
                             }`}
                           >
                             {icon ? (
-                              <Image src={icon} alt={connector.type} width={16} height={16} className="shrink-0" />
+                              <Image
+                                src={icon}
+                                alt=""
+                                aria-hidden="true"
+                                width={16}
+                                height={16}
+                                className="shrink-0"
+                              />
                             ) : (
                               <div className="w-4 h-4 shrink-0 bg-[var(--surface-3)] rounded" />
                             )}
@@ -578,7 +606,14 @@ export function TaskMoveDialog({
                 <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
                   <span>{sourceConnectorType}</span>
                   <ArrowRight size={12} />
-                  {iconSrc && <Image src={iconSrc} alt={preview.targetConnector.type} width={13} height={13} />}
+                  {iconSrc && (
+                    <Image
+                      src={getConnectorIconPath(preview.targetConnector.type, 13) ?? iconSrc}
+                      alt={preview.targetConnector.type}
+                      width={13}
+                      height={13}
+                    />
+                  )}
                   <span className="text-[var(--text-secondary)]">{preview.targetConnector.name}</span>
                   <span className="text-[var(--text-muted)]">›</span>
                   <span className="text-[var(--text-secondary)] truncate">{preview.targetLists.find((l) => l.sourceId === selectedListId)?.name ?? selectedListId}</span>
@@ -746,6 +781,9 @@ export function TaskMoveDialog({
           </AnimatePresence>
         </div>
       </motion.div>
+      </Dialog.Content>
     </motion.div>
+    </Dialog.Overlay>
+    </Dialog.Root>
   );
 }

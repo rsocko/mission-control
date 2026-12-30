@@ -4,6 +4,7 @@ const {
   mockGetAppMode,
   mockSetAppMode,
   mockGetSettings,
+  mockGetTimezone,
   mockUpdateSettings,
   mockIsPublicDemoMode,
   mockClearDatabase,
@@ -17,6 +18,7 @@ const {
   mockGetAppMode: vi.fn(),
   mockSetAppMode: vi.fn(),
   mockGetSettings: vi.fn(),
+  mockGetTimezone: vi.fn(),
   mockUpdateSettings: vi.fn(),
   mockIsPublicDemoMode: vi.fn(),
   mockClearDatabase: vi.fn(),
@@ -32,6 +34,7 @@ vi.mock('@/lib/mode', () => ({
   getAppMode: mockGetAppMode,
   setAppMode: mockSetAppMode,
   getSettings: mockGetSettings,
+  getTimezone: mockGetTimezone,
   updateSettings: mockUpdateSettings,
 }));
 
@@ -67,6 +70,7 @@ describe('settings/mode route', () => {
       demoOperationsSupported: true,
     });
     mockGetSettings.mockReturnValue({ ...baseSettings });
+    mockGetTimezone.mockImplementation((settings) => settings.timezone || 'UTC');
     mockGetAppMode.mockReturnValue('live');
     mockClearDatabase.mockResolvedValue(undefined);
     mockResetDemoDatabase.mockResolvedValue(undefined);
@@ -94,10 +98,17 @@ describe('settings/mode route', () => {
       await expect(response.json()).resolves.toEqual({
         ...baseSettings,
         mode: 'live',
+        effectiveTimezone: 'America/New_York',
         publicDemo: true,
         databaseBackend: 'sqlite',
         demoOperationsSupported: true,
       });
+    });
+
+    it('reports the server fallback when no timezone is saved', async () => {
+      mockGetSettings.mockReturnValue({ mode: 'live' });
+      const response = await GET();
+      await expect(response.json()).resolves.toMatchObject({ effectiveTimezone: 'UTC' });
     });
 
     it('reports demo operations as unavailable on PostgreSQL', async () => {

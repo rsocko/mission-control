@@ -447,6 +447,7 @@ function createInsightsRepository(db: AnalyticsDatabase): InsightsAnalyticsRepos
       return db.select({
         taskId: taskHistoryEvents.taskId,
         eventType: taskHistoryEvents.eventType,
+        occurredAt: taskHistoryEvents.occurredAt,
         previousValue: taskHistoryEvents.previousValue,
         newValue: taskHistoryEvents.newValue,
         title: tasks.title,

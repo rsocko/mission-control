@@ -12,10 +12,13 @@ import type {
   SyncStartEvent,
 } from '@/lib/sync/events';
 import { CONNECTOR_ICONS } from '@/types/dashboard';
+import { getConnectorIconPath } from '@/lib/constants/colors';
 
 /** Build a toast icon element for the given connector type */
 function connectorToastIcon(connectorId: string | null) {
-  const src = connectorId ? CONNECTOR_ICONS[connectorId] : undefined;
+  const src = connectorId
+    ? getConnectorIconPath(connectorId, 16) ?? CONNECTOR_ICONS[connectorId]
+    : undefined;
   if (!src) return undefined;
   return createElement('img', { src, alt: '', width: 16, height: 16, style: { borderRadius: 3 } });
 }
@@ -83,6 +86,23 @@ const PROGRESS_THROTTLE_MS = 300;
 const SYNC_FALLBACK_POLL_MS = 30_000;
 const SYNC_RECONNECT_BASE_MS = 3_000;
 const SYNC_RECONNECT_MAX_MS = 30_000;
+const SYNC_RESUME_CHECK_MS = 30_000;
+const SYNC_SLEEP_GAP_MS = 90_000;
+const SYNC_TOAST_IDS = {
+  message: 'mc-sync-message',
+  success: 'mc-sync-success',
+  error: 'mc-sync-error',
+};
+
+function notifySync(
+  kind: 'message' | 'success' | 'error',
+  message: Parameters<typeof toast>[0],
+  duration?: number,
+) {
+  if (document.visibilityState === 'hidden' || !document.hasFocus()) return;
+  const emit = kind === 'message' ? toast : toast[kind];
+  emit(message, { id: SYNC_TOAST_IDS[kind], duration });
+}
 
 /**
  * Hook that manages the actual EventSource connection.
@@ -115,6 +135,7 @@ export function useSyncStreamConnection() {
   const streamFailedRef = useRef(false);
   const streamConnectedRef = useRef(false);
   const knownSyncingRef = useRef(false);
+  const lastActivityRef = useRef(0);
 
   // Connector names are retained for terminal events that can arrive out of order.
   const connectorNamesRef = useRef<Record<string, string>>({});
@@ -177,27 +198,6 @@ export function useSyncStreamConnection() {
   // Grace period: suppress toasts for first 2s after connection to avoid
   // flooding the user with stale events on hard reload (Ctrl+Shift+R).
   const toastSuppressedUntilRef = useRef<number>(0);
-  const hiddenSyncResultsRef = useRef({ completed: 0, failed: 0 });
-
-  useEffect(() => {
-    const showHiddenSyncSummary = () => {
-      if (document.visibilityState !== 'visible') return;
-      const { completed, failed } = hiddenSyncResultsRef.current;
-      if (completed === 0 && failed === 0) return;
-
-      hiddenSyncResultsRef.current = { completed: 0, failed: 0 };
-      const parts = [
-        completed > 0 ? `${completed} sync${completed === 1 ? '' : 's'} completed` : null,
-        failed > 0 ? `${failed} failed` : null,
-      ].filter((part): part is string => part !== null);
-      toast(`While you were away: ${parts.join(', ')}. See Sync History for details.`, {
-        duration: 5000,
-      });
-    };
-
-    document.addEventListener('visibilitychange', showHiddenSyncSummary);
-    return () => document.removeEventListener('visibilitychange', showHiddenSyncSummary);
-  }, []);
 
   const refreshActiveQueries = useCallback(async () => {
     // An initial query fetch cannot be invalidated into a second request while
@@ -260,7 +260,7 @@ export function useSyncStreamConnection() {
   }, [pollSyncStatus]);
 
   const connect = useCallback(() => {
-    if (stoppedRef.current) return;
+    if (stoppedRef.current || document.visibilityState === 'hidden' || !document.hasFocus()) return;
     if (reconnectTimeoutRef.current) {
       clearTimeout(reconnectTimeoutRef.current);
       reconnectTimeoutRef.current = null;
@@ -340,7 +340,7 @@ export function useSyncStreamConnection() {
             `Found ${data.listCount} lists from `, connectorIcon, connectorName,
           )
         : `Found ${data.listCount} lists`;
-      toast(label, { duration: 3000 });
+      notifySync('message', label, 3000);
     };
 
     const handleListProgress = (e: MessageEvent) => {
@@ -401,11 +401,6 @@ export function useSyncStreamConnection() {
         window.dispatchEvent(new CustomEvent('mission-control:sync-complete'));
       }
 
-      if (document.visibilityState !== 'visible') {
-        hiddenSyncResultsRef.current.completed += 1;
-        return;
-      }
-
       // Suppress toasts during the post-reload grace period
       if (Date.now() < toastSuppressedUntilRef.current) return;
 
@@ -438,13 +433,14 @@ export function useSyncStreamConnection() {
             connectorName,
           )
         : null;
-      toast.success(
+      notifySync(
+        'success',
         createElement('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' as const } },
           '✅ Sync complete',
           sourceLabel && createElement('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 4 } }, '(', sourceLabel, ')'),
           ` — ${summary} (${r.totalLists} lists)`,
         ),
-        { duration: 5000 },
+        5000,
       );
     };
 
@@ -477,11 +473,6 @@ export function useSyncStreamConnection() {
         window.dispatchEvent(new CustomEvent('mission-control:sync-complete'));
       }
 
-      if (document.visibilityState !== 'visible') {
-        hiddenSyncResultsRef.current.failed += 1;
-        return;
-      }
-
       // Suppress toasts during the post-reload grace period
       if (Date.now() < toastSuppressedUntilRef.current) return;
       const connectorName = connectorNamesRef.current[data.connectorId];
@@ -492,15 +483,27 @@ export function useSyncStreamConnection() {
             'Sync failed (', connectorIcon, `${connectorName}): ${data.error} [runtime ${release}]`,
           )
         : `Sync failed: ${data.error} [runtime ${release}]`;
-      toast.error(errorMsg, { duration: 5000 });
+      notifySync('error', errorMsg, 5000);
     };
 
-    es.addEventListener('sync:start', handleStart);
-    es.addEventListener('sync:lists-discovered', handleListsDiscovered);
-    es.addEventListener('sync:list-progress', handleListProgress);
-    es.addEventListener('sync:tasks-batch', handleTasksBatch);
-    es.addEventListener('sync:complete', handleComplete);
-    es.addEventListener('sync:error', handleError);
+    const listen = (type: string, handler: (event: MessageEvent) => void) => {
+      es.addEventListener(type, (event) => {
+        // A sleeping browser can deliver queued callbacks after close().
+        if (
+          eventSourceRef.current !== es
+          || document.visibilityState === 'hidden'
+          || !document.hasFocus()
+          || Date.now() - lastActivityRef.current >= SYNC_SLEEP_GAP_MS
+        ) return;
+        handler(event as MessageEvent);
+      });
+    };
+    listen('sync:start', handleStart);
+    listen('sync:lists-discovered', handleListsDiscovered);
+    listen('sync:list-progress', handleListProgress);
+    listen('sync:tasks-batch', handleTasksBatch);
+    listen('sync:complete', handleComplete);
+    listen('sync:error', handleError);
 
     es.onerror = () => {
       if (eventSourceRef.current !== es) return;
@@ -528,20 +531,65 @@ export function useSyncStreamConnection() {
 
   useEffect(() => {
     stoppedRef.current = false;
-    connect();
-    return () => {
-      stoppedRef.current = true;
-      if (eventSourceRef.current) {
-        eventSourceRef.current.close();
-        eventSourceRef.current = null;
-      }
+    lastActivityRef.current = Date.now();
+    const suspend = () => {
+      for (const id of Object.values(SYNC_TOAST_IDS)) toast.dismiss(id);
+      eventSourceRef.current?.close();
+      eventSourceRef.current = null;
+      streamConnectedRef.current = false;
+      streamFailedRef.current = true;
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
+        reconnectTimeoutRef.current = null;
       }
       if (throttleTimerRef.current) {
         clearTimeout(throttleTimerRef.current);
+        throttleTimerRef.current = null;
       }
+      pendingProgressRef.current = {};
       stopFallbackPolling();
+    };
+    const resume = () => {
+      if (document.visibilityState === 'hidden' || !document.hasFocus() || stoppedRef.current) return;
+      lastActivityRef.current = Date.now();
+      suspend();
+      activeProgressesRef.current = {};
+      knownSyncingRef.current = false;
+      setActiveProgresses([]);
+      setQueuedConnectorIds([]);
+      fallbackRefreshedRef.current = false;
+      // Start at the server's current cursor, never replay the time spent away.
+      // onopen refreshes query-backed and legacy screens once.
+      connect();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') suspend();
+      else resume();
+    };
+    const checkForSleep = () => {
+      const now = Date.now();
+      if (now - lastActivityRef.current >= SYNC_SLEEP_GAP_MS) resume();
+      lastActivityRef.current = now;
+    };
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) resume();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('blur', suspend);
+    window.addEventListener('online', resume);
+    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('focus', resume);
+    const resumeCheck = setInterval(checkForSleep, SYNC_RESUME_CHECK_MS);
+    connect();
+    return () => {
+      stoppedRef.current = true;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('blur', suspend);
+      window.removeEventListener('online', resume);
+      window.removeEventListener('pageshow', handlePageShow);
+      window.removeEventListener('focus', resume);
+      clearInterval(resumeCheck);
+      suspend();
     };
   }, [connect, stopFallbackPolling]);
 
@@ -595,7 +643,7 @@ export function useSyncStreamConnection() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
-        toast.error(`Sync failed: ${data.error || res.statusText}`);
+        notifySync('error', `Sync failed: ${data.error || res.statusText}`);
         if (!joiningExistingSync) {
           knownSyncingRef.current = false;
           setProgress((prev) => ({ ...initialProgress, refetchKey: prev.refetchKey }));
@@ -610,9 +658,7 @@ export function useSyncStreamConnection() {
       const data = await res.json().catch(() => ({ results: [] }));
       const results = data.results ?? [];
       if (results.length === 0) {
-        toast('No sources configured — add a connector in Settings to sync tasks', {
-          duration: 4000,
-        });
+        notifySync('message', 'No sources configured — add a connector in Settings to sync tasks', 4000);
         if (!joiningExistingSync) {
           knownSyncingRef.current = false;
           setProgress((prev) => ({ ...initialProgress, refetchKey: prev.refetchKey }));
@@ -628,7 +674,7 @@ export function useSyncStreamConnection() {
       // sync:complete, so we just dispatch the refresh event here.
       window.dispatchEvent(new CustomEvent('mission-control:sync-complete'));
     } catch {
-      toast.error('Sync request failed — check your connection');
+      notifySync('error', 'Sync request failed — check your connection');
       if (!joiningExistingSync) {
         knownSyncingRef.current = false;
         setProgress((prev) => ({ ...initialProgress, refetchKey: prev.refetchKey }));

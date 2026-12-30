@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { ArrowLeftRight, Bell, Globe } from 'lucide-react';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { IconRenderer } from '@rsocko/icon-picker/renderer';
-import { CONNECTOR_ICON_PATHS } from '@/lib/constants/colors';
+import { CONNECTOR_ICON_PATHS, getConnectorIconPath } from '@/lib/constants/colors';
 
 const CONNECTOR_NAMES: Record<string, string> = {
   'local': 'Local',
@@ -86,47 +86,48 @@ export function LinkedSourcesSection({
             </div>
           </Link>
         )}
-        {linkedSources.map((source) => (
-          <div
-            key={source.id}
-            className="flex items-center gap-2 px-2 py-1.5 rounded-md bg-[var(--surface-0)] border border-[var(--border-subtle)]"
-          >
-            <span className="w-4 h-4 flex items-center justify-center flex-shrink-0">
-              {CONNECTOR_ICON_PATHS[source.connectorType] ? (
-                CONNECTOR_ICON_PATHS[source.connectorType].startsWith('dash:') ? (
-                  <IconRenderer
-                    value={CONNECTOR_ICON_PATHS[source.connectorType]}
-                    size={14}
-                  />
+        {linkedSources.map((source) => {
+          const sourceIcon = getConnectorIconPath(source.connectorType, 14)
+            ?? CONNECTOR_ICON_PATHS[source.connectorType];
+          return (
+            <div
+              key={source.id}
+              className="flex items-center gap-2 px-2 py-1.5 rounded-md bg-[var(--surface-0)] border border-[var(--border-subtle)]"
+            >
+              <span className="w-4 h-4 flex items-center justify-center flex-shrink-0">
+                {sourceIcon ? (
+                  sourceIcon.startsWith('dash:') ? (
+                    <IconRenderer value={sourceIcon} size={14} />
+                  ) : (
+                    <Image
+                      src={sourceIcon}
+                      alt={source.connectorType}
+                      width={14}
+                      height={14}
+                    />
+                  )
                 ) : (
-                  <Image
-                    src={CONNECTOR_ICON_PATHS[source.connectorType]}
-                    alt={source.connectorType}
-                    width={14}
-                    height={14}
-                  />
-                )
-              ) : (
-                <Globe size={14} className="text-[var(--text-muted)]" />
-              )}
-            </span>
-            <div className="flex-1 min-w-0">
-              <span className="text-xs font-medium text-[var(--text-primary)] truncate block">
-                {CONNECTOR_NAMES[source.connectorType] || source.connectorType}
+                  <Globe size={14} className="text-[var(--text-muted)]" />
+                )}
               </span>
-              <span className="text-[10px] text-[var(--text-muted)] truncate block">
-                {source.title}
-              </span>
-            </div>
-            {source.matchConfidence != null && (
-              <Tooltip content={`Match confidence: ${Math.round(source.matchConfidence * 100)}%`}>
-                <span className="text-[10px] text-cyan-400 font-mono tabular-nums">
-                  {Math.round(source.matchConfidence * 100)}%
+              <div className="flex-1 min-w-0">
+                <span className="text-xs font-medium text-[var(--text-primary)] truncate block">
+                  {CONNECTOR_NAMES[source.connectorType] || source.connectorType}
                 </span>
-              </Tooltip>
-            )}
-          </div>
-        ))}
+                <span className="text-[10px] text-[var(--text-muted)] truncate block">
+                  {source.title}
+                </span>
+              </div>
+              {source.matchConfidence != null && (
+                <Tooltip content={`Match confidence: ${Math.round(source.matchConfidence * 100)}%`}>
+                  <span className="text-[10px] text-cyan-400 font-mono tabular-nums">
+                    {Math.round(source.matchConfidence * 100)}%
+                  </span>
+                </Tooltip>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

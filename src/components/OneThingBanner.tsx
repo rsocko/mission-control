@@ -12,7 +12,7 @@ import { Tooltip } from '@/components/ui/Tooltip';
 import { fadeSlideUp, scaleIn, oneThingCelebration, oneThingConfetti, oneThingGlow } from '@/lib/motion';
 import { uiLogger } from '@/lib/client-logger';
 import { usePrefersReducedMotion } from '@/lib/hooks/usePrefersReducedMotion';
-import { LOCAL_CONNECTOR_ICON_PATH } from '@/lib/constants/colors';
+import { getConnectorIconPath, LOCAL_CONNECTOR_ICON_PATH } from '@/lib/constants/colors';
 import { getTaskPriorityVisual } from '@/lib/constants/task-formatting';
 
 interface OneThingTask {
@@ -54,7 +54,7 @@ const CONNECTOR_ICONS: Record<string, string> = {
 const CONFETTI_EMOJIS = ['🎉', '⭐', '🔥', '✨', '💪', '🏆'];
 
 function ConnectorIcon({ type, size = 14 }: { type: string; size?: number }) {
-  const src = CONNECTOR_ICONS[type];
+  const src = getConnectorIconPath(type, size) ?? CONNECTOR_ICONS[type];
   if (!src) return null;
   return <Image src={src} alt={type} width={size} height={size} className="shrink-0" />;
 }

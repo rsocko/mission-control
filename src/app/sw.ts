@@ -63,6 +63,14 @@ interface PendingCapture {
   createdAt: string;
   attempts: number;
   lastError?: string;
+  attributes?: {
+    priority?: string;
+    dueDate?: string;
+    tagSlugs?: string[];
+    addToMyDay?: boolean;
+    myDayDate?: string;
+  };
+  taskIdempotencyKey?: string;
   destination?: {
     connectorType: string;
     connectorInstanceId?: string;
@@ -228,6 +236,7 @@ async function replayOfflineCaptures(): Promise<void> {
           body: form,
         });
       } else {
+        const { addToMyDay, myDayDate, ...taskAttributes } = item.attributes ?? {};
         res = await fetch("/api/tasks", {
           method: "POST",
           headers: {
@@ -239,8 +248,22 @@ async function replayOfflineCaptures(): Promise<void> {
             description: item.body || undefined,
             status: "todo",
             ...item.destination,
+            ...taskAttributes,
+            ...(item.taskIdempotencyKey ? { idempotencyKey: item.taskIdempotencyKey } : {}),
           }),
         });
+        if (res.ok && addToMyDay) {
+          const task = await res.json() as { id?: unknown };
+          if (typeof task.id !== "string" || !task.id) {
+            throw new Error("Task sync response did not include an ID");
+          }
+          const myDayResponse = await fetch("/api/my-day", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ taskId: task.id, date: myDayDate }),
+          });
+          if (!myDayResponse.ok) res = myDayResponse;
+        }
       }
 
       if (res.ok) {

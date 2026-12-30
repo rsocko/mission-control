@@ -11,6 +11,7 @@ import { fadeSlideUp, staggerContainer } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { getLocalToday as getClientToday } from '@/lib/utils/client-date';
 import { Tooltip } from '@/components/ui/Tooltip';
+import { useTodaySectionCollapsed } from '@/components/today/useTodaySectionCollapsed';
 import {
   getQuickActionLimit,
   getRoutineDetail,
@@ -36,7 +37,9 @@ export function TodayRoutinesSection() {
   const [routines, setRoutines] = useState<TodayRoutine[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState(true);
+  const { collapsed, setCollapsed, hasPreference } = useTodaySectionCollapsed('routines');
+  const expanded = !collapsed;
+  const previouslyResolved = useRef<boolean | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [showOther, setShowOther] = useState(false);
   const [showSkipped, setShowSkipped] = useState(false);
@@ -86,13 +89,24 @@ export function TodayRoutinesSection() {
   const allComplete = allResolved && skipped.length === 0;
 
   useEffect(() => {
-    if (!allResolved) return;
-    const timeout = window.setTimeout(() => setExpanded(false), 0);
+    if (loading) return;
+    const shouldCollapse = allResolved && (
+      previouslyResolved.current === false
+      || (previouslyResolved.current === null && !hasPreference)
+    );
+    if (!shouldCollapse) {
+      previouslyResolved.current = allResolved;
+      return;
+    }
+    const timeout = window.setTimeout(() => {
+      previouslyResolved.current = true;
+      setCollapsed(true);
+    }, 0);
     return () => window.clearTimeout(timeout);
-  }, [allResolved]);
+  }, [allResolved, hasPreference, loading, setCollapsed]);
 
   const setSectionExpanded = (nextExpanded: boolean) => {
-    setExpanded(nextExpanded);
+    setCollapsed(!nextExpanded);
     if (!nextExpanded) {
       setShowAll(false);
       setShowOther(false);
@@ -259,7 +273,7 @@ export function TodayRoutinesSection() {
                 {error
                   ? "Retry to restore today's routine list"
                   : allComplete
-                  ? 'Nice work · details collapsed automatically'
+                  ? expanded ? 'All routines completed today' : 'Nice work · details collapsed'
                   : skipped.length > 0
                     ? `${doneCount} complete · ${skipped.length} skipped`
                   : other.length > 0
@@ -286,7 +300,7 @@ export function TodayRoutinesSection() {
                   <button
                     type="button"
                     onClick={() => {
-                      setExpanded(true);
+                      setSectionExpanded(true);
                       setShowAll(true);
                     }}
                     className="grid size-8 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface-2)] text-xs font-semibold tabular-nums text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-500)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)]"

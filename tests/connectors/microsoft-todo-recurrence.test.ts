@@ -110,6 +110,7 @@ describe('Microsoft To Do recurrence serialization', () => {
         },
       },
     });
+    expect(task.metadata.graphLastModifiedDateTime).toBeNull();
   });
 
   it('replays the same provider occurrence with the same scoped identity', () => {
@@ -149,6 +150,7 @@ describe('Microsoft To Do recurrence serialization', () => {
     );
 
     expect(replay.sourceId).toBe(first.sourceId);
+    expect(first.metadata.graphLastModifiedDateTime).toBe(graphTask.lastModifiedDateTime);
     expect(replay.metadata.canonicalRecurrence?.series.id).toBe(
       first.metadata.canonicalRecurrence?.series.id,
     );

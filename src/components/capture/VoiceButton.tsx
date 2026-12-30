@@ -9,9 +9,10 @@ import styles from './VoiceButton.module.css';
 interface VoiceButtonProps {
   onTranscript: (text: string) => void;
   className?: string;
+  toolbar?: boolean;
 }
 
-export function VoiceButton({ onTranscript, className }: VoiceButtonProps) {
+export function VoiceButton({ onTranscript, className, toolbar = false }: VoiceButtonProps) {
   const {
     state,
     isSupported,
@@ -35,7 +36,10 @@ export function VoiceButton({ onTranscript, className }: VoiceButtonProps) {
     .join(' ');
 
   return (
-    <div className={cn('flex w-full flex-col items-stretch gap-2 sm:w-auto sm:items-end', className)}>
+    <div className={cn(
+      toolbar ? 'contents' : 'flex w-full flex-col items-stretch gap-2 sm:w-auto sm:items-end',
+      className,
+    )}>
       <button
         type="button"
         onClick={isActive ? stopListening : startListening}
@@ -50,7 +54,8 @@ export function VoiceButton({ onTranscript, className }: VoiceButtonProps) {
         }
         aria-pressed={isActive}
         className={cn(
-          'flex min-h-11 items-center justify-center gap-2 rounded-xl border px-4 text-xs font-semibold transition-[background-color,border-color,color,box-shadow]',
+          'flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-[background-color,border-color,color,box-shadow]',
+          toolbar && 'col-start-1 row-start-1',
           isDenied
             ? 'bg-[var(--surface-2)] text-[var(--text-muted)] border border-[var(--border)] opacity-60'
             : isListening
@@ -88,6 +93,7 @@ export function VoiceButton({ onTranscript, className }: VoiceButtonProps) {
           aria-live="polite"
           className={cn(
             'w-full rounded-xl border px-3 py-3 sm:w-[280px]',
+            toolbar && 'col-span-full row-start-2 sm:w-full',
             isListening
               ? 'border-red-500/30 bg-red-500/[0.07]'
               : 'border-[var(--accent-500)]/30 bg-[var(--accent-500)]/[0.07]',

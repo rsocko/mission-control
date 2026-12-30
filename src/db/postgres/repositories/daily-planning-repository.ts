@@ -28,6 +28,7 @@ import type {
   WeeklyOneThingRecord,
 } from '@/db/persistence/daily-planning';
 import { createPostgresAIDailyPlanningExtensions } from './ai-workflow-repository';
+import { myDaySuggestionOrder } from '@/db/persistence/my-day-suggestion-order';
 
 const BATCH_SIZE = 400;
 
@@ -788,26 +789,44 @@ export function createPostgresDailyPlanningPersistence(
           AND ${activeVisibleTask('t')}`;
 
         const [carriedRows, signalRows] = await Promise.all([
-          query<{ taskId: string }>(pool, `
-            SELECT task_id AS "taskId" FROM my_day_items
-            GROUP BY task_id HAVING COUNT(*) >= $1
-            ORDER BY task_id
-          `, [input.carriedForwardMinimum]),
+          query<{ taskId: string; appearanceCount: number }>(pool, `
+            SELECT m.task_id AS "taskId", COUNT(*)::int AS "appearanceCount" FROM my_day_items m
+            INNER JOIN tasks t ON t.id = m.task_id
+            WHERE ${openTopVisible}
+              AND (t.due_date IS NULL OR substr(t.due_date, 1, 10) <= $1)
+              AND NOT EXISTS (
+                SELECT 1 FROM task_schedules s
+                WHERE s.task_id = t.id AND substr(s.scheduled_date, 1, 10) > $1
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM my_day_items today WHERE today.task_id = t.id AND today.date = $1
+              )
+            GROUP BY m.task_id HAVING COUNT(*) >= $2
+            ORDER BY m.task_id
+          `, [input.date, input.carriedForwardMinimum]),
           input.frictionEventTypes.length > 0
             ? query<{ taskId: string; count: number }>(pool, `
-                SELECT task_id AS "taskId", COUNT(*)::int AS count
-                FROM task_history_events
-                WHERE event_type = ANY($1::text[]) AND occurred_at >= $2
-                GROUP BY task_id
-                ORDER BY COUNT(*) DESC, task_id
-                LIMIT $3
-              `, [[...input.frictionEventTypes], input.frictionSince, limit])
+                SELECT h.task_id AS "taskId", COUNT(*)::int AS count
+                FROM task_history_events h
+                INNER JOIN tasks t ON t.id = h.task_id
+                WHERE h.event_type = ANY($1::text[]) AND h.occurred_at >= $2
+                  AND ${openTopVisible}
+                  AND (t.due_date IS NULL OR substr(t.due_date, 1, 10) <= $3)
+                  AND NOT EXISTS (
+                    SELECT 1 FROM task_schedules s
+                    WHERE s.task_id = t.id AND substr(s.scheduled_date, 1, 10) > $3
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM my_day_items m WHERE m.task_id = t.id AND m.date = $3
+                  )
+                GROUP BY h.task_id
+                ORDER BY COUNT(*) DESC, h.task_id
+              `, [[...input.frictionEventTypes], input.frictionSince, input.date])
             : Promise.resolve([]),
         ]);
 
-        const carriedIds = carriedRows
-          .map((row) => row.taskId)
-          .filter((taskId) => !excluded.has(taskId));
+        const carriedCounts = new Map(carriedRows.map((row) => [row.taskId, toCount(row.appearanceCount)]));
+        const carriedIds = carriedRows.map((row) => row.taskId).filter((taskId) => !excluded.has(taskId));
         const signalCounts = new Map(signalRows.map((row) => [row.taskId, toCount(row.count)]));
         const signalIds = signalRows
           .map((row) => row.taskId)
@@ -818,8 +837,7 @@ export function createPostgresDailyPlanningPersistence(
             SELECT ${SUGGESTION_COLUMNS} FROM tasks t
             WHERE t.id = ANY($1::text[]) AND ${openTopVisible}
             ORDER BY t.id
-            LIMIT $2
-          `, [[...ids], limit])).map(suggestionFromRow)
+          `, [[...ids]])).map(suggestionFromRow)
         );
 
         const [
@@ -837,7 +855,10 @@ export function createPostgresDailyPlanningPersistence(
           repeatedlyRescheduled,
         ] = await Promise.all([
           byIds(signalIds),
-          byIds(carriedIds),
+          byIds(carriedIds).then((tasks) => tasks.map((task) => ({
+            ...task,
+            myDayAppearanceCount: carriedCounts.get(task.id) ?? 0,
+          }))),
           listSuggestions(`
             SELECT ${SUGGESTION_COLUMNS} FROM my_day_items m
             INNER JOIN tasks t ON t.id = m.task_id
@@ -890,25 +911,17 @@ export function createPostgresDailyPlanningPersistence(
               AND (
                 t.due_date <= $1
                 OR t.priority IN ('critical', 'high')
-                OR t.planning_horizon IN ('now', 'next')
+                OR t.planning_horizon IN ('next', 'soon')
                 OR t.push_count >= 2
               )
-            ORDER BY
-              CASE
-                WHEN t.due_date < $2 THEN 0
-                WHEN t.due_date = $2 THEN 1
-                WHEN t.priority = 'critical' THEN 2
-                WHEN t.priority = 'high' THEN 3
-                WHEN t.planning_horizon = 'now' THEN 4
-                WHEN t.planning_horizon = 'next' THEN 5
-                WHEN t.push_count >= 2 THEN 6
-                ELSE 7
-              END,
-              CASE WHEN t.due_date < $2 THEN t.due_date END DESC,
-              t.due_date,
-              t.push_count DESC,
-              t.updated_at DESC,
-              t.id
+              AND NOT EXISTS (
+                SELECT 1 FROM my_day_items m WHERE m.task_id = t.id AND m.date = $2
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM my_day_suggestion_exclusions e
+                WHERE e.task_id = t.id AND e.date = $2
+              )
+            ORDER BY ${myDaySuggestionOrder('$2')}
             LIMIT $3
           `, [input.dueThrough, input.date, limit], recommendationExcluded),
           listSuggestions(`
@@ -920,9 +933,16 @@ export function createPostgresDailyPlanningPersistence(
           listSuggestions(`
             SELECT ${SUGGESTION_COLUMNS} FROM tasks t
             WHERE t.push_count >= 2 AND ${openTopVisible}
+              AND (t.due_date IS NULL OR substr(t.due_date, 1, 10) <= $1)
+              AND NOT EXISTS (
+                SELECT 1 FROM task_schedules s
+                WHERE s.task_id = t.id AND substr(s.scheduled_date, 1, 10) > $1
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM my_day_items m WHERE m.task_id = t.id AND m.date = $1
+              )
             ORDER BY t.push_count DESC, t.due_date ASC NULLS FIRST, t.id
-            LIMIT $1
-          `, [limit], excluded),
+          `, [input.date], excluded),
         ]);
 
         const planningSignals: MyDaySignalledSuggestionRecord[] = signalledTasks
@@ -945,6 +965,39 @@ export function createPostgresDailyPlanningPersistence(
             repeatedlyRescheduled,
           },
         };
+      },
+
+      async listAttentionSnoozes(now, eventTypes) {
+        if (eventTypes.length === 0) throw new Error('Planning friction event types are required');
+        return query<{ taskId: string; untilAt: string | null }>(pool, `
+          SELECT s.task_id AS "taskId", s.until_at AS "untilAt"
+          FROM attention_snoozes s
+          WHERE (s.until_at IS NULL OR s.until_at > $1)
+            AND s.signal_count >= (
+              SELECT COUNT(*) FROM task_history_events h
+              WHERE h.task_id = s.task_id AND h.event_type = ANY($2::text[])
+            )
+        `, [now, [...eventTypes]]);
+      },
+
+      async snoozeAttention(command) {
+        if (command.eventTypes.length === 0) throw new Error('Planning friction event types are required');
+        const result = await pool.query(`
+          INSERT INTO attention_snoozes (task_id, snoozed_at, until_at, signal_count)
+          SELECT t.id, $2, $3, (
+            SELECT COUNT(*) FROM task_history_events h
+            WHERE h.task_id = t.id AND h.event_type = ANY($4::text[])
+          )
+          FROM tasks t WHERE t.id = $1
+          ON CONFLICT (task_id) DO UPDATE SET
+            snoozed_at = EXCLUDED.snoozed_at, until_at = EXCLUDED.until_at,
+            signal_count = EXCLUDED.signal_count
+        `, [command.taskId, command.now, command.untilAt, [...command.eventTypes]]);
+        return (result.rowCount ?? 0) > 0;
+      },
+
+      async restoreAttention(taskId) {
+        await pool.query('DELETE FROM attention_snoozes WHERE task_id = $1', [taskId]);
       },
 
       async listSuggestionExclusions(date) {

@@ -111,9 +111,9 @@ async function createHarness(): Promise<TaskCoreContractHarness> {
             status, local_disposition, priority, planning_horizon, due_date,
             created_at, updated_at, completed_at, deleted_at, parent_id, depth, is_checklist_item,
             source_list_id, source_list_name, assignee, micro_status, metadata,
-            sync_status, last_synced_at, effort, snoozed_until
+            sync_status, last_synced_at, effort, snoozed_until, push_count
           ) VALUES (
-            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27
+            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28
           )`,
           [
             row.id,
@@ -143,6 +143,7 @@ async function createHarness(): Promise<TaskCoreContractHarness> {
             row.lastSyncedAt ?? DEFAULT_NOW,
             row.effort ?? null,
             row.snoozedUntil ?? null,
+            row.pushCount ?? 0,
           ],
         );
       }

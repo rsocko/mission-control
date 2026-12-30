@@ -1,14 +1,32 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import TriageGalleryView from '@/components/triage/TriageGalleryView';
 import TriageStreamItem from '@/components/triage/TriageStreamItem';
 import TriageFilterSidebar from '@/components/triage/TriageFilterSidebar';
+import DecisionPanel from '@/components/triage/DecisionPanel';
 import { toInboxTaskItem, type InboxTaskDto } from '@/lib/inbox/items';
 
 vi.mock('@/lib/hooks/useListAnimate', () => ({
   useListAnimate: () => [{ current: null }],
 }));
+
+vi.mock('@/components/task-detail/TaskDetailPanel', () => ({
+  TaskDetailPanel: ({ taskId, onClose, onUpdate }: {
+    taskId: string;
+    onClose: (reason?: 'dismiss' | 'task-removed') => void;
+    onUpdate: () => void;
+  }) => (
+    <div>
+      <div>Full details for {taskId}</div>
+      <button onClick={() => onClose('dismiss')}>Close details</button>
+      <button onClick={() => onClose('task-removed')}>Remove task</button>
+      <button onClick={onUpdate}>Update task</button>
+    </div>
+  ),
+}));
+
+afterEach(() => vi.unstubAllGlobals());
 
 function makeTask(): InboxTaskDto {
   return {
@@ -48,6 +66,34 @@ describe('Inbox task cards', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /keep task/i }));
     expect(onAction).toHaveBeenCalledWith('task:task-1', 'complete_action');
+  });
+
+  it('shows the selected task details alongside routing actions and refreshes after edits', () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ json: async () => ({ contentTypes: [] }) }));
+    const onAction = vi.fn();
+    const onItemUpdated = vi.fn();
+    const props = {
+      onAction,
+      onItemUpdated,
+      busyAction: null,
+      embedsEnabled: false,
+    };
+    const { rerender } = render(<DecisionPanel {...props} selectedItem={toInboxTaskItem(makeTask())} />);
+
+    expect(screen.getByText('Full details for task-1')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /keep task/i }));
+    expect(onAction).toHaveBeenCalledWith('task:task-1', 'complete_action');
+    fireEvent.click(screen.getByRole('button', { name: 'Update task' }));
+    expect(onItemUpdated).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
+    expect(screen.queryByText('Full details for task-1')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show task details' }));
+    expect(screen.getByText('Full details for task-1')).toBeInTheDocument();
+
+    rerender(<DecisionPanel {...props} selectedItem={toInboxTaskItem({ ...makeTask(), id: 'task-2' })} />);
+    expect(screen.getByText('Full details for task-2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove task' }));
+    expect(onItemUpdated).toHaveBeenCalledTimes(2);
   });
 
   it('renders tasks in gallery view with filing context', () => {

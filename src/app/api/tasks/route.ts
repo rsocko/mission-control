@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { listTaskDelegationSummaries } from '@/lib/external-agents/task-delegation';
 import { getOrInitializeConnector } from '@/lib/connectors/runtime';
 import { logWriteThrough } from '@/lib/sync/write-through-log';
@@ -504,7 +504,12 @@ export async function POST(request: Request) {
         ) {
           await fulfillRyMessagePromotionIntent(promotionIdentity, existing);
         }
-        return NextResponse.json({ id, replayed: true }, { status: 200 });
+        const policies = await resolveTaskEditPolicies([existing]);
+        return NextResponse.json({
+          id,
+          editPolicy: requireTaskEditPolicy(policies, id),
+          replayed: true,
+        }, { status: 200 });
       }
       if (promotionIdentity) {
         promotionIdentity.expectedRevision = await claimRyMessagePromotionIntent(
@@ -749,22 +754,24 @@ export async function POST(request: Request) {
     }
 
     if (shouldWriteThrough) {
-      void writeThroughCreate({
-        id: committedTask.id,
-        createdFromSourceId: committedTask.sourceId,
-        expectedTaskVersion: committedTask.updatedAt,
-        title: committedTask.title,
-        description: description as string | undefined,
-        priority: resolvedPriority,
-        dueDate: dueDate as string | undefined,
-        sourceListId: committedTask.sourceListId ?? undefined,
-        connectorInstanceId: committedTask.connectorInstanceId,
-        metadata,
-        tagNames: createResult.sourceTagNames,
-        promotionIdentity,
-        subtasks: createdSubtasks,
-      }).catch((error) => {
-        logger.error({ err: error, taskId: id }, 'Write-through task creation failed unexpectedly');
+      after(async () => {
+        await writeThroughCreate({
+          id: committedTask.id,
+          createdFromSourceId: committedTask.sourceId,
+          expectedTaskVersion: committedTask.updatedAt,
+          title: committedTask.title,
+          description: description as string | undefined,
+          priority: resolvedPriority,
+          dueDate: dueDate as string | undefined,
+          sourceListId: committedTask.sourceListId ?? undefined,
+          connectorInstanceId: committedTask.connectorInstanceId,
+          metadata,
+          tagNames: createResult.sourceTagNames,
+          promotionIdentity,
+          subtasks: createdSubtasks,
+        }).catch((error) => {
+          logger.error({ err: error, taskId: id }, 'Write-through task creation failed unexpectedly');
+        });
       });
     } else if (promotionIdentity) {
       try {
@@ -788,11 +795,13 @@ export async function POST(request: Request) {
       }
     }
 
-    try {
-      await evaluateRulesForTasks([id]);
-    } catch (error) {
-      logger.error({ err: error, taskId: id }, 'Project auto-include evaluation failed after task creation');
-    }
+    after(async () => {
+      try {
+        await evaluateRulesForTasks([id]);
+      } catch (error) {
+        logger.error({ err: error, taskId: id }, 'Project auto-include evaluation failed after task creation');
+      }
+    });
 
     if (sourceNotification) {
       const existingRelatedTasks = Array.isArray(sourceNotification.metadata.relatedTasks)
@@ -830,9 +839,14 @@ export async function POST(request: Request) {
       const existingMetadata = existing?.metadata && typeof existing.metadata === 'object'
         ? existing.metadata as Record<string, unknown>
         : {};
-      if (existingMetadata.creationIdempotencyKey === idempotentTaskId) {
+      if (existing && existingMetadata.creationIdempotencyKey === idempotentTaskId) {
+        const policies = await resolveTaskEditPolicies([existing]);
         return NextResponse.json(
-          { id: idempotentTaskId, replayed: true },
+          {
+            id: idempotentTaskId,
+            editPolicy: requireTaskEditPolicy(policies, idempotentTaskId),
+            replayed: true,
+          },
           { status: 200 },
         );
       }

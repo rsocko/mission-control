@@ -15,6 +15,21 @@ import type {
 import { NOTIFICATION_ONLY_CONNECTOR_TYPES } from '@/lib/connectors/task-source-profiles';
 import { compareKeywordResults } from '@/lib/search/keyword-ranking';
 
+const keywordTsQuery = `(
+  CASE
+    WHEN $1 ~ '^[[:alnum:]_[:space:]]+$'
+      AND $1 !~ '(^|[[:space:]])OR([[:space:]]|$)'
+    THEN COALESCE(
+      (
+        SELECT to_tsquery('english', string_agg(quote_literal(term) || ':*', ' & '))
+        FROM unnest(tsvector_to_array(to_tsvector('english', $1))) AS terms(term)
+      ),
+      websearch_to_tsquery('english', $1)
+    )
+    ELSE websearch_to_tsquery('english', $1)
+  END
+)`;
+
 export function normalizeLimit(limit = 20): number {
   return Math.max(1, Math.min(limit, 50));
 }
@@ -139,7 +154,7 @@ async function taskFacetRows(
         SELECT t.id, ${valueExpression} AS value
         FROM task_search_documents d
         INNER JOIN tasks t ON t.id = d.id
-        WHERE d.search_vector @@ websearch_to_tsquery('english', $1)
+        WHERE d.search_vector @@ ${keywordTsQuery}
           AND t.deleted_at IS NULL
           AND t.local_disposition = 'active'
           AND t.connector_instance_id NOT IN (
@@ -237,7 +252,7 @@ async function notificationFacetRows(
       SELECT ${valueExpression} AS value, COUNT(*)::integer AS count
       FROM notification_search_documents d
       INNER JOIN notifications a ON a.id = d.id
-      WHERE d.search_vector @@ websearch_to_tsquery('english', $1)
+      WHERE d.search_vector @@ ${keywordTsQuery}
         AND ($2::text IS NULL OR a.connector_type = $2)
         AND ($3::text IS NULL OR a.category = $3)
         AND ($4::text IS NULL
@@ -368,16 +383,16 @@ async function searchTasks(
         t.id AS id,
         t.title AS "rawTitle",
         COALESCE(
-          ts_headline('english', t.title, websearch_to_tsquery('english', $1),
+          ts_headline('english', t.title, ${keywordTsQuery},
             'StartSel=<mark>, StopSel=</mark>, HighlightAll=true'),
           t.title
         ) AS "titleHl",
         COALESCE(
-          NULLIF(ts_headline('english', COALESCE(d.description, ''), websearch_to_tsquery('english', $1),
+          NULLIF(ts_headline('english', COALESCE(d.description, ''), ${keywordTsQuery},
             'StartSel=<mark>, StopSel=</mark>, MaxFragments=1, MinWords=5, MaxWords=24'), ''),
           ''
         ) AS "descSnippet",
-        ts_rank_cd(d.search_vector, websearch_to_tsquery('english', $1)) AS rank,
+        ts_rank_cd(d.search_vector, ${keywordTsQuery}) AS rank,
         CASE
           WHEN lower(btrim(t.title)) = lower(btrim($1)) THEN 0
           WHEN starts_with(lower(btrim(t.title)), lower(btrim($1))) THEN 1
@@ -391,7 +406,7 @@ async function searchTasks(
         t.updated_at AS "updatedAt"
       FROM task_search_documents d
       INNER JOIN tasks t ON t.id = d.id
-      WHERE d.search_vector @@ websearch_to_tsquery('english', $1)
+      WHERE d.search_vector @@ ${keywordTsQuery}
         AND t.deleted_at IS NULL
         AND t.local_disposition = 'active'
         AND t.connector_instance_id NOT IN (
@@ -459,16 +474,16 @@ async function searchNotifications(
         a.id AS id,
         a.title AS "rawTitle",
         COALESCE(
-          ts_headline('english', a.title, websearch_to_tsquery('english', $1),
+          ts_headline('english', a.title, ${keywordTsQuery},
             'StartSel=<mark>, StopSel=</mark>, HighlightAll=true'),
           a.title
         ) AS "titleHl",
         COALESCE(
-          NULLIF(ts_headline('english', COALESCE(d.body, ''), websearch_to_tsquery('english', $1),
+          NULLIF(ts_headline('english', COALESCE(d.body, ''), ${keywordTsQuery},
             'StartSel=<mark>, StopSel=</mark>, MaxFragments=1, MinWords=5, MaxWords=24'), ''),
           ''
         ) AS "bodySnippet",
-        ts_rank_cd(d.search_vector, websearch_to_tsquery('english', $1)) AS rank,
+        ts_rank_cd(d.search_vector, ${keywordTsQuery}) AS rank,
         CASE
           WHEN lower(btrim(a.title)) = lower(btrim($1)) THEN 0
           WHEN starts_with(lower(btrim(a.title)), lower(btrim($1))) THEN 1
@@ -482,7 +497,7 @@ async function searchNotifications(
         CASE WHEN ${noteMatch} THEN true ELSE false END AS "isNote"
       FROM notification_search_documents d
       INNER JOIN notifications a ON a.id = d.id
-      WHERE d.search_vector @@ websearch_to_tsquery('english', $1)
+      WHERE d.search_vector @@ ${keywordTsQuery}
         AND ($2::text IS NULL OR a.connector_type = $2)
         AND ($3::text IS NULL OR a.category = $3)
         AND ($4::text IS NULL

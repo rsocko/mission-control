@@ -1,5 +1,25 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { after } from 'next/server';
 import { importInitializedSqliteDatabase } from '../helpers/initialized-sqlite-database';
+
+const { evaluateRules, getConnector, scheduleAfter } = vi.hoisted(() => ({
+  evaluateRules: vi.fn(),
+  getConnector: vi.fn(),
+  scheduleAfter: vi.fn<(callback: () => void | Promise<void>) => void>(),
+}));
+vi.mock('next/server', async (importOriginal) => ({
+  ...await importOriginal<typeof import('next/server')>(),
+  after: scheduleAfter,
+}));
+vi.mock('@/lib/rules', () => ({ evaluateRulesForTasks: evaluateRules }));
+vi.mock('@/lib/connectors/runtime', () => ({ getOrInitializeConnector: getConnector }));
+vi.mock('@/lib/external-agents/task-delegation', () => ({
+  listTaskDelegationSummaries: vi.fn(),
+}));
+vi.mock('@/lib/external-identities', () => ({
+  executeFencedGitHubTaskMutation: vi.fn(),
+  GitHubUnknownWriteOutcomeError: class extends Error {},
+}));
 
 describe('POST /api/tasks source authority', () => {
   let db: typeof import('@/db').default;
@@ -24,9 +44,12 @@ describe('POST /api/tasks source authority', () => {
     sqlite = dbModule.sqlite;
     schema = schemaModule;
     createTask = routeModule.POST;
-  });
+  }, 120_000);
 
   beforeEach(async () => {
+    vi.mocked(after).mockReset();
+    evaluateRules.mockReset().mockResolvedValue(undefined);
+    getConnector.mockReset();
     await db.delete(schema.taskTags);
     await db.delete(schema.taskProjects);
     await db.delete(schema.tasks);
@@ -78,6 +101,79 @@ describe('POST /api/tasks source authority', () => {
       }),
     });
   }
+
+  it('acknowledges the committed task without waiting for project rules held by sync', async () => {
+    let releaseRules!: () => void;
+    evaluateRules.mockImplementation(() => new Promise<void>((resolve) => {
+      releaseRules = resolve;
+    }));
+
+    const response = await createTask(request('local'));
+    expect(response.status).toBe(201);
+    const payload = await response.json();
+    expect(await db.select().from(schema.tasks)).toEqual([
+      expect.objectContaining({ id: payload.id, syncStatus: 'synced' }),
+    ]);
+    expect(evaluateRules).not.toHaveBeenCalled();
+    expect(after).toHaveBeenCalledOnce();
+
+    const evaluation = scheduleAfter.mock.calls[0][0]();
+    expect(evaluateRules).toHaveBeenCalledWith([payload.id]);
+    releaseRules();
+    await evaluation;
+  });
+
+  it('defers Microsoft To Do writes independently and preserves failures for retry', async () => {
+    await insertConnector('todo-instance', 'microsoft-todo', {}, {});
+    let releaseWrite!: () => void;
+    const remoteCreate = vi.fn(() => new Promise<never>((_resolve, reject) => {
+      releaseWrite = () => reject(new Error('Microsoft To Do is rate limited'));
+    }));
+    getConnector.mockResolvedValue({
+      type: 'microsoft-todo',
+      createTask: remoteCreate,
+    });
+
+    process.env.MC_MODE = 'live';
+    try {
+      const response = await createTask(request('microsoft-todo', 'todo-instance'));
+      expect(response.status).toBe(201);
+      const payload = await response.json();
+      expect(await db.select().from(schema.tasks)).toEqual([
+        expect.objectContaining({ id: payload.id, syncStatus: 'pending_push' }),
+      ]);
+      expect(getConnector).not.toHaveBeenCalled();
+      expect(evaluateRules).not.toHaveBeenCalled();
+      expect(after).toHaveBeenCalledTimes(2);
+
+      const write = scheduleAfter.mock.calls[0][0]();
+      await vi.waitFor(() => expect(remoteCreate).toHaveBeenCalledOnce());
+      try {
+        await scheduleAfter.mock.calls[1][0]();
+        expect(evaluateRules).toHaveBeenCalledWith([payload.id]);
+      } finally {
+        releaseWrite();
+        await write;
+      }
+      expect(await db.select().from(schema.tasks)).toEqual([
+        expect.objectContaining({ id: payload.id, syncStatus: 'pending_push' }),
+      ]);
+    } finally {
+      process.env.MC_MODE = 'demo';
+    }
+  });
+
+  it('keeps a saved task successful when post-response project evaluation fails', async () => {
+    evaluateRules.mockRejectedValue(new Error('Project rule evaluation failed'));
+    const response = await createTask(request('local'));
+    const payload = await response.json();
+
+    await expect(scheduleAfter.mock.calls[0][0]()).resolves.toBeUndefined();
+    expect(response.status).toBe(201);
+    expect(await db.select().from(schema.tasks)).toEqual([
+      expect.objectContaining({ id: payload.id }),
+    ]);
+  });
 
   it('persists subtasks submitted with a new local task', async () => {
     const response = await createTask(request('local', undefined, [

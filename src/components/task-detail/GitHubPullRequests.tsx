@@ -2,18 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { ExternalLink, GitPullRequest } from 'lucide-react';
-import type {
-  LinkedPullRequest,
-  LinkedPullRequestsResult,
-} from '@/lib/connectors/github-issues/linked-pull-requests';
-
-const CHECK_LABELS: Record<NonNullable<LinkedPullRequest['checks']>, string> = {
-  SUCCESS: 'passed',
-  FAILURE: 'failed',
-  ERROR: 'error',
-  PENDING: 'pending',
-  EXPECTED: 'expected',
-};
+import type { LinkedPullRequestsResult } from '@/lib/connectors/github-issues/linked-pull-requests';
 
 export function GitHubPullRequests({ taskId }: { taskId: string }) {
   const [result, setResult] = useState<LinkedPullRequestsResult | null>(null);
@@ -63,15 +52,8 @@ export function GitHubPullRequests({ taskId }: { taskId: string }) {
                   {pr.repository}#{pr.number}
                   <ExternalLink size={11} aria-hidden="true" />
                 </a>
-                <span className="text-[var(--text-secondary)]">
-                  {pr.state === 'MERGED' ? 'Merged' : pr.state === 'CLOSED' ? 'Closed' : pr.isDraft ? 'Draft' : 'Open'}
-                </span>
+                <span className="min-w-0 flex-1 break-words text-[var(--text-secondary)]">{pr.title}</span>
               </div>
-              <p className="break-words text-[var(--text-muted)]">
-                {pr.state === 'MERGED' ? 'Merged into' : 'Target:'} {pr.baseRefName}
-                {pr.baseRefName === pr.defaultBranch ? ' (default branch)' : ''}
-                {' · '}{pr.state === 'MERGED' ? 'Merge checks' : 'PR checks'}: {pr.checks ? CHECK_LABELS[pr.checks] : 'unavailable'}
-              </p>
             </li>
           ))}
         </ul>

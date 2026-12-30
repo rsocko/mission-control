@@ -53,6 +53,12 @@ Supports multiple accounts (personal + work) via OAuth2.
 The OAuth flow handles account selection automatically. Personal and work accounts can coexist — each gets its own token stored in the database.
 :::
 
+After changing the Microsoft app registration, re-authenticate each existing
+connector in Settings. Recreating the container does not replace the app ID or
+tokens stored with an existing connector. The new registration must allow the
+connector's delegated permissions (`Mail.Read` for email, `Calendars.Read` for
+calendar) and the account or administrator must grant any required consent.
+
 ## Native APNs Push
 
 All values are required to register native devices or dispatch APNs. Keep the

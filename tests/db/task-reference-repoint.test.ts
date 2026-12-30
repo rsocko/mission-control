@@ -345,6 +345,37 @@ describe('repointTaskReferences', () => {
     expect(count('scout_reconciliation_evaluations', 'task_id', sourceTaskId)).toBe(1);
   });
 
+  it('transfers only active snoozes, rebasing them on the successor history', async () => {
+    for (const id of ['snooze-source', 'snooze-successor', 'invalid-source', 'invalid-successor', 'expired-source', 'expired-successor']) {
+      await insertTask(id);
+    }
+    const now = new Date().toISOString();
+    const addSignal = sqlite.prepare(`INSERT INTO task_history_events
+      (task_id, event_type, occurred_at, recorded_at, provenance) VALUES (?, 'due_date_pushed', ?, ?, 'test')`);
+    addSignal.run('snooze-successor', now, now);
+    addSignal.run('invalid-source', now, now);
+    const addSnooze = sqlite.prepare(`INSERT INTO attention_snoozes
+      (task_id, snoozed_at, until_at, signal_count) VALUES (?, ?, NULL, 0)`);
+    addSnooze.run('snooze-source', now);
+    addSnooze.run('invalid-source', now);
+    addSnooze.run('expired-source', now);
+    sqlite.prepare(`INSERT INTO attention_snoozes
+      (task_id, snoozed_at, until_at, signal_count) VALUES (?, ?, '2000-01-01T00:00:00.000Z', 0)`)
+      .run('expired-successor', now);
+    runTransaction(tx => repointTaskReferences(tx, 'snooze-source', 'snooze-successor'));
+    runTransaction(tx => repointTaskReferences(tx, 'invalid-source', 'invalid-successor'));
+    runTransaction(tx => repointTaskReferences(tx, 'expired-source', 'expired-successor'));
+    expect(sqlite.prepare('SELECT signal_count AS signalCount FROM attention_snoozes WHERE task_id = ?')
+      .get('snooze-successor')).toEqual({ signalCount: 1 });
+    expect(count('attention_snoozes', 'task_id', 'snooze-source')).toBe(0);
+    expect(count('attention_snoozes', 'task_id', 'invalid-source')).toBe(0);
+    expect(count('attention_snoozes', 'task_id', 'invalid-successor')).toBe(0);
+    expect(sqlite.prepare('SELECT until_at AS untilAt FROM attention_snoozes WHERE task_id = ?')
+      .get('expired-successor')).toEqual({ untilAt: null });
+    sqlite.prepare('DELETE FROM tasks WHERE id = ?').run('snooze-successor');
+    expect(count('attention_snoozes', 'task_id', 'snooze-successor')).toBe(0);
+  });
+
   it('rolls back all prior repoints when any reference update fails', async () => {
     const sourceTaskId = 'rollback-source';
     const successorTaskId = 'rollback-successor';

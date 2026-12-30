@@ -1,5 +1,10 @@
 import type { ConnectorSettingsTab } from './components/ConnectorsSection';
 
+export function findOwlConnectorId(connectors: ReadonlyArray<{ id: string; type: string; enabled: boolean; deletedAt?: string | null }>): string | null {
+  const available = connectors.filter(connector => connector.type === 'document-intelligence' && !connector.deletedAt);
+  return (available.find(connector => connector.enabled) ?? available[0])?.id ?? null;
+}
+
 const CONNECTOR_SETTINGS_TABS = new Set<ConnectorSettingsTab>([
   'general',
   'sources',
@@ -28,12 +33,14 @@ export function buildConnectorSettingsHref(
   tab: ConnectorSettingsTab = 'general',
 ): string {
   const url = new URL(currentHref);
+  url.searchParams.delete('connectorType');
   if (connectorId) {
     url.searchParams.set('connector', connectorId);
     url.searchParams.set('tab', tab);
   } else {
     url.searchParams.delete('connector');
     url.searchParams.delete('tab');
+    if (url.hash === '#owl-action-types') url.hash = '';
   }
   return `${url.pathname}${url.search}${url.hash}`;
 }

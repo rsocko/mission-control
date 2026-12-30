@@ -27,6 +27,103 @@ const task: SuggestionTask = {
 };
 
 describe('SuggestedForToday task interactions', () => {
+  it('reveals the full task title on focus', async () => {
+    const title = 'A very long suggested task title that may be truncated';
+    render(
+      <TooltipProvider>
+        <SuggestedForToday
+          tasks={[{ ...task, title }]}
+          onAdd={vi.fn()}
+          onComplete={vi.fn()}
+          onSelect={vi.fn()}
+          completingIds={new Set()}
+        />
+      </TooltipProvider>,
+    );
+
+    fireEvent.focus(screen.getByText(title).closest('button')!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(title);
+  });
+
+  it('shows five suggestions, explains their signals, and expands the list', () => {
+    const tasks = Array.from({ length: 7 }, (_, index) => ({
+      ...task,
+      id: `suggestion-${index}`,
+      title: `Suggestion ${index}`,
+      priority: index === 0 ? 'critical' : 'high',
+      planningHorizon: index === 0 ? 'next' as const : null,
+      dueDate: '2000-01-01',
+    }));
+    render(
+      <TooltipProvider>
+        <SuggestedForToday
+          tasks={tasks}
+          onAdd={vi.fn()}
+          onComplete={vi.fn()}
+          onSelect={vi.fn()}
+          completingIds={new Set()}
+        />
+      </TooltipProvider>,
+    );
+
+    expect(screen.queryByText(/Critical priority · \d+ days overdue · Planned for Next/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Why "Suggestion 0" is suggested' }));
+    expect(screen.getByText(/Critical priority · \d+ days overdue · Planned for Next/)).toBeTruthy();
+    expect(screen.getByText('Suggestion 4')).toBeTruthy();
+    expect(screen.queryByText('Suggestion 5')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(screen.getByText('Suggestion 6')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+    expect(screen.queryByText('Suggestion 5')).toBeNull();
+  });
+
+  it('reveals suggestion reasons without selecting or changing the task', () => {
+    const onSelect = vi.fn();
+    const onAdd = vi.fn();
+    const onNotToday = vi.fn();
+    render(
+      <TooltipProvider>
+        <SuggestedForToday
+          tasks={[{ ...task, status: 'blocked' }]}
+          onAdd={onAdd}
+          onNotToday={onNotToday}
+          onComplete={vi.fn()}
+          onSelect={onSelect}
+          completingIds={new Set()}
+        />
+      </TooltipProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: /Suggested task\s*, Blocked/ })).toBeTruthy();
+    const help = screen.getByRole('button', { name: 'Why "Suggested task" is suggested' });
+    expect(help.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(help);
+    expect(help.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText(/High priority/)).toBeTruthy();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(onNotToday).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(help.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('reveals the reason when the help control receives keyboard focus', async () => {
+    render(
+      <TooltipProvider>
+        <SuggestedForToday
+          tasks={[task]}
+          onAdd={vi.fn()}
+          onComplete={vi.fn()}
+          onSelect={vi.fn()}
+          completingIds={new Set()}
+        />
+      </TooltipProvider>,
+    );
+
+    fireEvent.focus(screen.getByRole('button', { name: 'Why "Suggested task" is suggested' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('High priority');
+  });
+
   it('marks the task complete without opening details', () => {
     const onComplete = vi.fn();
     const onSelect = vi.fn();

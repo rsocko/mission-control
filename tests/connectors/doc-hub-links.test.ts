@@ -80,7 +80,7 @@ function makeUnmatchedEob(overrides?: Partial<UnmatchedEob>): UnmatchedEob {
 describe('buildDocHubUrl', () => {
   it('builds action URLs', () => {
     expect(buildDocHubUrl({ baseUrl: BASE_URL, type: 'action', id: 'act-123' }))
-      .toBe('http://localhost:8200/#/action-queue');
+      .toBe('http://localhost:8200/#/actions/act-123');
   });
 
   it('builds EOB URLs', () => {
@@ -100,12 +100,12 @@ describe('buildDocHubUrl', () => {
 
   it('strips trailing slash from base URL', () => {
     expect(buildDocHubUrl({ baseUrl: 'http://localhost:8200/', type: 'action', id: 'x' }))
-      .toBe('http://localhost:8200/#/action-queue');
+      .toBe('http://localhost:8200/#/actions/x');
   });
 
   it('works with production URL', () => {
     expect(buildDocHubUrl({ baseUrl: PROD_URL, type: 'action', id: 'act-1' }))
-      .toBe('https://doc-intel.example/#/action-queue');
+      .toBe('https://doc-intel.example/#/actions/act-1');
   });
 
   it('returns null if baseUrl is empty', () => {
@@ -132,7 +132,21 @@ describe('normalizeDocHubUrl', () => {
 
   it('upgrades persisted legacy action URLs', () => {
     expect(normalizeDocHubUrl('http://localhost:8200/admin/actions/act-123'))
+      .toBe('http://localhost:8200/#/actions/act-123');
+  });
+
+  it('points persisted action queue links at the known action', () => {
+    expect(normalizeDocHubUrl('https://owl.example/apps/owl/#/action-queue', '731'))
+      .toBe('https://owl.example/apps/owl/#/actions/731');
+  });
+
+  it('leaves queue links alone without a routable action ID or with a query', () => {
+    expect(normalizeDocHubUrl('http://localhost:8200/#/action-queue', 'local:1'))
       .toBe('http://localhost:8200/#/action-queue');
+    expect(normalizeDocHubUrl('http://localhost:8200/#/action-queue?obligation=7', '731'))
+      .toBe('http://localhost:8200/#/action-queue?obligation=7');
+    expect(normalizeDocHubUrl('http://localhost:8200/#/metadata/42', '731'))
+      .toBe('http://localhost:8200/#/metadata/42');
   });
 
   it('preserves a configured base path when upgrading legacy URLs', () => {
@@ -152,13 +166,13 @@ describe('normalizeDocHubUrl', () => {
 describe('buildDocHubTaskLinks', () => {
   it('returns both actionUrl and documentUrl', () => {
     const links = buildDocHubTaskLinks(BASE_URL, 'act-123', 42);
-    expect(links.actionUrl).toBe('http://localhost:8200/#/action-queue');
+    expect(links.actionUrl).toBe('http://localhost:8200/#/actions/act-123');
     expect(links.documentUrl).toBe('http://localhost:8200/#/metadata/42');
   });
 
   it('returns null documentUrl when no documentId', () => {
     const links = buildDocHubTaskLinks(BASE_URL, 'act-123');
-    expect(links.actionUrl).toBe('http://localhost:8200/#/action-queue');
+    expect(links.actionUrl).toBe('http://localhost:8200/#/actions/act-123');
     expect(links.documentUrl).toBeNull();
   });
 });
@@ -186,7 +200,7 @@ describe('buildDocHubStatementsUrl', () => {
 describe('mapActionToTask with docHubBaseUrl', () => {
   it('populates docHubUrl in metadata when baseUrl provided', () => {
     const task = mapActionToTask(makeAction(), CONNECTOR_TYPE, CONNECTOR_ID, BASE_URL);
-    expect(task.metadata.docHubUrl).toBe('http://localhost:8200/#/action-queue');
+    expect(task.metadata.docHubUrl).toBe('http://localhost:8200/#/actions/act-123');
   });
 
   it('populates docHubDocumentUrl in metadata', () => {
@@ -203,12 +217,12 @@ describe('mapActionToTask with docHubBaseUrl', () => {
     const task = mapActionToTask(makeAction(), CONNECTOR_TYPE, CONNECTOR_ID, BASE_URL);
     expect(task.metadata.previewUrl).toBe('http://paperless.example:8000/documents/42');
     expect(task.metadata.previewType).toBe('external');
-    expect(task.metadata.docHubUrl).toBe('http://localhost:8200/#/action-queue');
+    expect(task.metadata.docHubUrl).toBe('http://localhost:8200/#/actions/act-123');
   });
 
   it('uses production URL correctly', () => {
     const task = mapActionToTask(makeAction(), CONNECTOR_TYPE, CONNECTOR_ID, PROD_URL);
-    expect(task.metadata.docHubUrl).toBe('https://doc-intel.example/#/action-queue');
+    expect(task.metadata.docHubUrl).toBe('https://doc-intel.example/#/actions/act-123');
   });
 });
 

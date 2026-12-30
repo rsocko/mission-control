@@ -256,6 +256,24 @@ describe('task attribute filtering', () => {
     await expect(matchingIds('title:_')).resolves.toEqual([]);
   });
 
+  it('hides cancelled and done tasks from open lists while allowing explicit access', async () => {
+    const now = '2026-08-05T12:00:00.000Z';
+    await db.insert(schema.tasks).values([
+      { ...task('cancelled-task', now), status: 'cancelled' },
+      { ...task('done-task', now), status: 'done' },
+    ]);
+
+    const open = await matchingParamIds(new URLSearchParams({ openOnly: 'true' }));
+    expect(open).not.toContain('cancelled-task');
+    expect(open).not.toContain('done-task');
+    expect(open).toContain('assigned');
+    await expect(matchingParamIds(new URLSearchParams({ statuses: 'cancelled' })))
+      .resolves.toEqual(['cancelled-task']);
+    const all = await matchingParamIds(new URLSearchParams());
+    expect(all).toContain('cancelled-task');
+    expect(all).toContain('done-task');
+  });
+
   it('shows only tasks closed within the last seven days even when open-only is requested', async () => {
     const now = new Date();
     const recent = new Date(now);

@@ -455,6 +455,13 @@ export const myDaySuggestionExclusions = sqliteTable('my_day_suggestion_exclusio
   uniqueIndex('idx_my_day_suggestion_exclusions_task_date').on(table.taskId, table.date),
 ]);
 
+export const attentionSnoozes = sqliteTable('attention_snoozes', {
+  taskId: text('task_id').primaryKey().references(() => tasks.id, { onDelete: 'cascade' }),
+  snoozedAt: text('snoozed_at').notNull(),
+  untilAt: text('until_at'),
+  signalCount: integer('signal_count').notNull(),
+});
+
 // ─── FOCUS ITEMS (Focus 3 Widget) ───────────────────────────────────────────
 
 export const focusItems = sqliteTable('focus_items', {

@@ -123,6 +123,37 @@ connectors are excluded from task field-policy and mutation surfaces.
 | Tyrion | Notifications only | — | — | — | — |
 | Monarch Money | Notifications only | — | — | — | — |
 
+### Microsoft To Do source recurrence
+
+Source-owned recurrence editing is available for supported Microsoft To Do
+tasks. Microsoft Graph ETag, conditional PATCH, clearing, and completion
+behavior have not yet been verified against a live Microsoft account; test with
+a dedicated list before relying on the feature. Work To Do and hidden
+Substrate-only lists remain read-only.
+
+The source remains responsible for creating occurrences. Supported edits preserve
+the source range, and removal requires confirmation. Lossy, unsupported, or
+unrecognized rules are not edited. Older imported tasks without a stored Graph
+revision are checked against the live source rule and occurrence identity before
+dispatch. A durable reservation excludes normal task
+mutations and generic push retries. A write is dispatched once with `If-Match`;
+an ambiguous outcome stays reserved instead of being retried. Checking its
+outcome can release a reservation known not to have dispatched or adopt a
+matching, newer source revision. If the source cannot prove the desired outcome,
+the operation remains locked and requires investigation; do not replay it.
+
+Microsoft To Do list moves use the same reservation, so they cannot overlap a
+source recurrence write. List-repair migration also requires each task to have
+a unique, synced Mission Control identity; tasks without one are left in the
+original list rather than moved without a fence. The destination creation and
+source deletion are each attempted once. If a move is rejected before any remote mutation, its reservation
+is released; an interrupted pre-dispatch reservation can also be released from
+task details. Once dispatch may have begun, an unconfirmed outcome remains
+locked for investigation rather than being retried or automatically unlocked.
+This includes source deletion failures, which may leave copies in both lists.
+These reservations coordinate Mission Control operations; they do not prevent
+concurrent changes made directly in Microsoft To Do.
+
 Notification-only classifies ordinary task production; it does not prohibit a
 connector-owned domain mirror. Finance uses optional `syncDomainData` to persist
 derived transaction context without creating connector-owned tasks. Mission
@@ -441,6 +472,38 @@ as follows:
 `metadata.owlUpdatedAt`; `metadata.owlStatus` preserves the unnormalized source
 state. A complete OWL pull does not treat absence as deletion, because terminal
 outcomes are represented explicitly by the all-status feed.
+
+An action with `superseded_by_action_id` is not imported as a new task. On full
+or incremental pulls, MC cancels an existing OWL-owned task without deleting its
+identity or relationships. Pending local edits remain on the task and are marked
+as a sync conflict; the prior local status is retained in
+`metadata.owlSupersessionConflict`. A superseded OWL action linked as a
+secondary source is reported for manual reconciliation without changing its
+primary task. Ordinary non-superseded not-ready actions retain their withdrawal
+behavior. Safe status write-back requires OWL's atomic supersession guard
+([rsocko/owl#429](https://github.com/rsocko/owl/pull/429)).
+
+OWL owns the open-ended `action_type` vocabulary. MC admits every ready type,
+including future values, rather than applying a connector-side allowlist.
+Known types retain their specialized mappings; other types preserve OWL's title
+(or document title), raw type, source tag, and generic task/triage lifecycle.
+Type admission does not authorize new source operations: payment checks,
+source-action URL validation, and supported write-back payloads remain guarded.
+Unknown types are imported and initially grouped under **Other** in Docs. In
+Settings > Connectors > OWL > Advanced > OWL action types, users can give any discovered type a
+separate filter or move it back into Other, and customize its display label,
+icon, and color. The shared server-side preferences affect presentation only:
+the original type and source lifecycle are unchanged. Other counts and filters
+combine the types assigned to it; Quick Views retain their fixed semantics.
+The correction control retains the original source type; unsupported source
+corrections can be made in OWL.
+
+Every task pull reconciles the all-status snapshot even when a sync checkpoint
+is present. Pending triage pulls likewise include older ready records.
+Existing upsert/ingestion deduplication prevents duplicate rows. This backfills
+records excluded by the former type allowlist without resetting checkpoints or
+requiring an explicit full sync. Deploy the updated app and sync worker, then
+allow a normal connector sync; no production reconciliation is run by this change.
 
 Source snooze and classifier/extraction feedback use the task-scoped
 `POST /api/tasks/{taskId}/owl` route. The server resolves both task and connector

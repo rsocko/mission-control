@@ -12,6 +12,7 @@ import {
 import type { UseNotificationsReturn } from '@/lib/hooks/useNotifications';
 import type { NotificationLevel, NotificationState } from '@/types';
 import { NOTIFICATION_SOURCE_ICONS } from '@/types/dashboard';
+import { getConnectorIconPath } from '@/lib/constants/colors';
 import {
   formatNotificationSourceLabel,
   formatNotificationTypeLabel,
@@ -287,13 +288,15 @@ export function NotificationsSidebar({
                     .sort((left, right) => left.label.localeCompare(right.label));
                   const hasMultipleInstances = instances.length > 1;
                   const expanded = filters.source === source && hasMultipleInstances;
+                  const sourceIcon = getConnectorIconPath(source, 14)
+                    ?? NOTIFICATION_SOURCE_ICONS[source];
                   return (
                     <React.Fragment key={source}>
                       <SidebarItem
                         icon={
-                          NOTIFICATION_SOURCE_ICONS[source] ? (
+                          sourceIcon ? (
                             <Image
-                              src={NOTIFICATION_SOURCE_ICONS[source]}
+                              src={sourceIcon}
                               alt=""
                               width={14}
                               height={14}

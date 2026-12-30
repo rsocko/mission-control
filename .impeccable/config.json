@@ -123,6 +123,24 @@
         "value": "16px",
         "createdAt": "2026-10-05T04:03:24.644Z",
         "reason": "DESIGN.md explicitly defines 16px card titles and section hierarchy"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#a78bfa",
+        "files": [
+          "tests\\components\\task-detail-panel.test.tsx"
+        ],
+        "createdAt": "2026-12-20T19:23:24.314Z",
+        "reason": "Existing test fixtures use arbitrary project colors, not UI design tokens"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#f472b6",
+        "files": [
+          "tests\\components\\task-detail-panel.test.tsx"
+        ],
+        "createdAt": "2026-12-20T19:23:24.774Z",
+        "reason": "Existing test fixtures use arbitrary project colors, not UI design tokens"
       }
     ]
   },

@@ -32,6 +32,7 @@ export function useMyDayData(todayISO: string) {
       setItems((myDayData.items as MyDayItem[]) || []);
       const sugg = myDayData.suggestions as Record<string, unknown[]> | undefined;
       setSuggestions({
+        needsAttention: (sugg?.needsAttention as SuggestionGroups['needsAttention']) || [],
         planningSignals: (sugg?.planningSignals as MyDayItem[]) || [],
         planningNext: (sugg?.planningNext as MyDayItem[]) || [],
         yesterday: (sugg?.yesterday as MyDayItem[]) || [],

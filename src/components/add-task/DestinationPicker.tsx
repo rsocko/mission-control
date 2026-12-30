@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, ClipboardList, Search } from 'lucide-react';
-import { CONNECTOR_ICON_PATHS } from '@/lib/constants/colors';
+import { CONNECTOR_ICON_PATHS, getConnectorIconPath } from '@/lib/constants/colors';
 import { dropdownVariants } from '@/lib/motion';
 import type { QuickAddDestination } from './quick-add-types';
 
@@ -105,7 +105,7 @@ export function groupQuickAddDestinations(
 }
 
 function ConnectorIcon({ type, size = 14 }: { type: string; size?: number }) {
-  const source = CONNECTOR_ICON_PATHS[type];
+  const source = getConnectorIconPath(type, size) ?? CONNECTOR_ICON_PATHS[type];
   return source
     ? <Image src={source} alt={type} width={size} height={size} className="flex-shrink-0" />
     : <ClipboardList size={size} className="flex-shrink-0 text-[var(--text-muted)]" />;

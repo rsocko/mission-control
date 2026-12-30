@@ -26,7 +26,8 @@ vi.mock('motion/react', async () => {
 });
 
 vi.mock('@/components/ui/Tooltip', () => ({
-  Tooltip: ({ children }: React.PropsWithChildren) => children,
+  Tooltip: ({ children, content }: React.PropsWithChildren<{ content: string }>) =>
+    <span data-tooltip={content}>{children}</span>,
   TooltipProvider: ({ children }: React.PropsWithChildren) => children,
 }));
 
@@ -48,6 +49,7 @@ function suggestion(index: number): SuggestionTask {
 
 function suggestionGroups(overdue: SuggestionTask[]): SuggestionGroups {
   return {
+    needsAttention: [],
     planningSignals: [],
     planningNext: [],
     yesterday: [],
@@ -66,11 +68,77 @@ function suggestionGroups(overdue: SuggestionTask[]): SuggestionGroups {
 function replanningGroups(): SuggestionGroups {
   return {
     ...suggestionGroups([]),
-    planningSignals: [suggestion(1)],
+    needsAttention: [{
+      ...suggestion(1),
+      attentionReasons: ['2 recent planning friction signals', 'Rescheduled 3 times'],
+      attentionIndicators: { planningSignals: 2, rescheduled: 3, myDayAppearancesAtLeast: 3 },
+    }],
   };
 }
 
 describe('MobileSuggestions pagination', () => {
+  it('provides the full title to the tooltip for grouped suggestions', () => {
+    const title = 'A very long suggested task title that may be truncated';
+    render(<MobileSuggestions suggestions={suggestionGroups([{ ...suggestion(1), title }])}
+      onAddToDay={vi.fn()} onCompleteTask={vi.fn()} onSelectTask={vi.fn()}
+      completingIds={new Set()} initialExpanded />);
+    fireEvent.click(screen.getByRole('button', { name: 'Overdue (1)' }));
+
+    expect(screen.getByText(title).closest('button')?.parentElement).toHaveAttribute('data-tooltip', title);
+  });
+
+  it('filters and sorts attention suggestions on mobile and shows snoozed items separately', () => {
+    const groups = {
+      ...suggestionGroups([]),
+      needsAttention: [
+        { ...suggestion(1), attentionIndicators: { planningSignals: 1, rescheduled: 4 } },
+        { ...suggestion(2), attentionIndicators: { planningSignals: 3 } },
+        { ...suggestion(3), attentionIndicators: { rescheduled: 8 }, attentionSnooze: { untilAt: null } },
+      ],
+    };
+    render(<MobileSuggestions suggestions={groups} onAddToDay={vi.fn()} onCompleteTask={vi.fn()}
+      onSelectTask={vi.fn()} completingIds={new Set()} initialExpanded />);
+    fireEvent.click(screen.getByRole('button', { name: 'Needs Attention (2)' }));
+    expect(screen.getByText('Overdue task 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort by Moved' }));
+    expect(screen.getByText('Overdue task 1')).toBeInTheDocument();
+    expect(screen.queryByText('Overdue task 2')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show snoozed suggestions' }));
+    expect(screen.getByRole('button', { name: 'Restore "Overdue task 3" to needs attention' })).toBeInTheDocument();
+  });
+
+  it('uses a neutral style for adjacent same-color visible groups', () => {
+    const groups = {
+      ...suggestionGroups([]),
+      yesterday: [suggestion(1)],
+      recentlyDue: [suggestion(2)],
+    };
+    const view = render(
+      <MobileSuggestions
+        suggestions={groups}
+        onAddToDay={vi.fn()}
+        onCompleteTask={vi.fn()}
+        onSelectTask={vi.fn()}
+        completingIds={new Set()}
+        initialExpanded
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: "Yesterday's Incomplete (1)" }).className).toContain('bg-amber-900/20');
+    expect(screen.getByRole('button', { name: 'Recently Due (1)' }).className).toContain('bg-[var(--surface-2)]');
+    view.rerender(
+      <MobileSuggestions
+        suggestions={{ ...groups, yesterday: [] }}
+        onAddToDay={vi.fn()}
+        onCompleteTask={vi.fn()}
+        onSelectTask={vi.fn()}
+        completingIds={new Set()}
+        initialExpanded
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Recently Due (1)' }).className).toContain('bg-amber-900/20');
+  });
+
   it('labels the rolling due-date group as Next 7 Days', () => {
     render(
       <MobileSuggestions
@@ -108,8 +176,8 @@ describe('MobileSuggestions pagination', () => {
     expect(screen.queryByRole('button', { name: /Suggestions \(/ })).toBeNull();
   });
 
-  it('refills the three-item shortlist after a suggestion is added', () => {
-    const candidates = [suggestion(1), suggestion(2), suggestion(3), suggestion(4)];
+  it('refills the five-item shortlist after a suggestion is added', () => {
+    const candidates = [1, 2, 3, 4, 5, 6].map(suggestion);
     const view = render(
       <MobileSuggestions
         suggestions={{
@@ -125,7 +193,8 @@ describe('MobileSuggestions pagination', () => {
 
     expect(screen.getByText('Overdue task 1')).toBeTruthy();
     expect(screen.getByText('Overdue task 3')).toBeTruthy();
-    expect(screen.queryByText('Overdue task 4')).toBeNull();
+    expect(screen.getByText('Overdue task 5')).toBeTruthy();
+    expect(screen.queryByText('Overdue task 6')).toBeNull();
 
     view.rerender(
       <MobileSuggestions
@@ -141,7 +210,7 @@ describe('MobileSuggestions pagination', () => {
     );
 
     expect(screen.queryByText('Overdue task 1')).toBeNull();
-    expect(screen.getByText('Overdue task 4')).toBeTruthy();
+    expect(screen.getByText('Overdue task 6')).toBeTruthy();
   });
 
   it('offers Not today for shortlist items', () => {
@@ -166,7 +235,7 @@ describe('MobileSuggestions pagination', () => {
     expect(onNotToday).toHaveBeenCalledWith('task-1');
   });
 
-  it('shows recently due tasks as a focused recovery group', () => {
+  it('shows recently due tasks without an explanatory header', () => {
     render(
       <MobileSuggestions
         suggestions={{
@@ -182,7 +251,9 @@ describe('MobileSuggestions pagination', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Recently Due \(1\)/ }));
-    expect(screen.getByText(/due in the last 3 days/i)).toBeTruthy();
+    expect(screen.queryByText(/due in the last 3 days/i)).toBeNull();
+    expect(screen.getByText('Overdue task 2')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Due date:/ })).toBeTruthy();
   });
 
   it('keeps the current page when adding a suggestion changes the task list', () => {
@@ -244,7 +315,7 @@ describe('MobileSuggestions pagination', () => {
     expect(screen.getByText('Due date: oldest first')).toBeTruthy();
   });
 
-  it('explains replanning suggestions and links to Insights', () => {
+  it('shows attention indicators and an icon toolbar with Insights, without a description', () => {
     render(
       <MobileSuggestions
         suggestions={replanningGroups()}
@@ -256,9 +327,22 @@ describe('MobileSuggestions pagination', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'May Need Replanning (1)' }));
+    const heading = screen.getByRole('button', { name: 'Needs Attention (1)' });
+    expect(heading.className).toContain('bg-orange-900/20');
+    fireEvent.click(heading);
 
-    expect(screen.getByText(/Tasks with recent missed commitments/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filter and sort by Signals' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filter and sort by Moved' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filter and sort by My Day' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: '2 recent planning friction signals' })).toHaveTextContent('2');
+    expect(screen.getByRole('img', { name: 'Rescheduled 3 times' })).toHaveTextContent('3');
+    expect(screen.getByRole('img', { name: 'On My Day at least 3 times' })).toHaveTextContent('3+');
+    expect(screen.queryByText(/Tasks with recent planning friction/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Repeatedly Rescheduled|Carried Forward|May Need Replanning/ })).toBeNull();
     expect(screen.getByRole('link', { name: 'View planning friction insights' })).toHaveAttribute('href', '/insights#planning-friction');
+    expect(screen.getByRole('group', { name: 'Needs attention filters' }))
+      .toContainElement(screen.getByRole('link', { name: 'View planning friction insights' }));
+    expect(screen.queryByText('Planning signals and repeat activity.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add "Overdue task 1" to My Day' })).toBeVisible();
   });
 });

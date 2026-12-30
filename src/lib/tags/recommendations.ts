@@ -2,6 +2,7 @@ import type {
   TaskQuickSortSuggestionInputs,
   TaskQuickSortSuggestionTask,
 } from '@/lib/tasks/core/contracts';
+import { tokenize as tokenizeWords } from '@/lib/word-insights/extract';
 
 export interface TagRecommendation {
   id: string;
@@ -17,6 +18,9 @@ interface RecommendationSignal {
 
 const MIN_CONTEXTUAL_CONFIDENCE = 0.45;
 const MAX_RECOMMENDATIONS = 3;
+const GENERIC_TASK_WORDS = new Set([
+  'add', 'buy', 'check', 'create', 'fix', 'make', 'new', 'review', 'set', 'update',
+]);
 
 function normalize(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -24,9 +28,7 @@ function normalize(value: string): string {
 
 function tokenize(value: string): Set<string> {
   return new Set(
-    normalize(value)
-      .split(' ')
-      .filter((token) => token.length > 2),
+    tokenizeWords(value).filter((token) => !GENERIC_TASK_WORDS.has(token)),
   );
 }
 
@@ -39,15 +41,10 @@ function textContainsPhrase(text: string, phrase: string): boolean {
 function titleSimilarity(left: string, right: string): number {
   const leftTokens = tokenize(left);
   const rightTokens = tokenize(right);
-  if (leftTokens.size === 0 || rightTokens.size === 0) return 0;
+  if (leftTokens.size < 2 || rightTokens.size < 2) return 0;
   const overlap = [...leftTokens].filter((token) => rightTokens.has(token)).length;
-  return overlap / Math.min(leftTokens.size, rightTokens.size);
-}
-
-function uniqueTaskCount(
-  rows: TaskQuickSortSuggestionInputs['taskTags'],
-): number {
-  return new Set(rows.map((row) => row.taskId)).size;
+  if (overlap < 2) return 0;
+  return overlap / Math.max(leftTokens.size, rightTokens.size);
 }
 
 function recencyBoost(updatedAt: string, now: Date): number {
@@ -80,31 +77,6 @@ export function recommendTagsForTask(
     row.taskId !== task.id
     && row.connectorInstanceId === task.connectorInstanceId
   ));
-  const listAssignments = task.sourceListId
-    ? peerAssignments.filter((row) => row.sourceListId === task.sourceListId)
-    : [];
-  const listTaskCount = uniqueTaskCount(listAssignments);
-  const sourceTaskCount = uniqueTaskCount(peerAssignments);
-
-  const projectIdsByTask = new Map<string, Set<string>>();
-  for (const affinity of inputs.projectAffinities) {
-    if (!affinity.projectId) continue;
-    const projectIds = projectIdsByTask.get(affinity.taskId) ?? new Set<string>();
-    projectIds.add(affinity.projectId);
-    projectIdsByTask.set(affinity.taskId, projectIds);
-  }
-  const dominantProjectTasks = new Map<string, Set<string>>();
-  const projectCohort = listTaskCount >= 2 ? listAssignments : peerAssignments;
-  for (const assignment of projectCohort) {
-    for (const projectId of projectIdsByTask.get(assignment.taskId) ?? []) {
-      const projectTasks = dominantProjectTasks.get(projectId) ?? new Set<string>();
-      projectTasks.add(assignment.taskId);
-      dominantProjectTasks.set(projectId, projectTasks);
-    }
-  }
-  const dominantProjectId = [...dominantProjectTasks.entries()]
-    .sort((left, right) => right[1].size - left[1].size)[0]?.[0];
-
   const seenTagNames = new Set<string>();
   return inputs.tags
     .filter((tag) => !existingTaskTagIds.has(tag.id))
@@ -119,54 +91,16 @@ export function recommendTagsForTask(
       }
 
       const tagAssignments = peerAssignments.filter((row) => row.tagId === tag.id);
-      const tagListAssignments = listAssignments.filter((row) => row.tagId === tag.id);
-      const tagListTaskCount = uniqueTaskCount(tagListAssignments);
-      const tagSourceTaskCount = uniqueTaskCount(tagAssignments);
-      const newestTagUse = tagAssignments
-        .map((row) => row.updatedAt)
-        .sort((left, right) => right.localeCompare(left))[0];
-      const recentBoost = newestTagUse ? recencyBoost(newestTagUse, now) : 0;
-
-      if (listTaskCount >= 2 && tagListTaskCount > 0) {
-        const share = tagListTaskCount / listTaskCount;
-        if (tagListTaskCount >= 2 || share >= 0.5) {
-          signals.push({
-            confidence: Math.min(0.79, 0.5 + share * 0.24 + recentBoost),
-            reason: `Used on ${tagListTaskCount} of ${listTaskCount} tagged tasks in ${task.sourceListName ?? 'this list'}`,
-          });
-        }
-      } else if (sourceTaskCount >= 3 && tagSourceTaskCount >= 2) {
-        const share = tagSourceTaskCount / sourceTaskCount;
-        if (share >= 0.2) {
-          signals.push({
-            confidence: Math.min(0.69, 0.44 + share * 0.2 + recentBoost),
-            reason: `Common on similar tasks from this source`,
-          });
-        }
-      }
-
       const similarAssignments = tagAssignments
         .map((row) => ({ row, similarity: titleSimilarity(task.title, row.title) }))
-        .filter(({ similarity }) => similarity >= 0.34)
+        .filter(({ similarity }) => similarity >= 0.5)
         .sort((left, right) => right.similarity - left.similarity);
       if (similarAssignments.length > 0) {
-        const similarity = similarAssignments[0].similarity;
+        const { row, similarity } = similarAssignments[0];
         signals.push({
-          confidence: Math.min(0.78, 0.5 + similarity * 0.25 + recentBoost),
+          confidence: Math.min(0.78, 0.5 + similarity * 0.25 + recencyBoost(row.updatedAt, now)),
           reason: 'Used on a similarly named task',
         });
-      }
-
-      if (dominantProjectId) {
-        const projectUses = tagAssignments.filter((row) => (
-          projectIdsByTask.get(row.taskId)?.has(dominantProjectId)
-        )).length;
-        if (projectUses >= 2) {
-          signals.push({
-            confidence: Math.min(0.72, 0.52 + projectUses * 0.04 + recentBoost),
-            reason: 'Common in the likely project for this task',
-          });
-        }
       }
 
       const signal = bestSignal(signals);

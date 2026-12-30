@@ -34,7 +34,8 @@ import { useTaskCompletion } from '@/lib/hooks/useTaskCompletion';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { uiLogger } from '@/lib/client-logger';
 import { useViewMode } from '@/lib/hooks/useViewMode';
-import { LOCAL_CONNECTOR_ICON_PATH } from '@/lib/constants/colors';
+import { useTodaySectionCollapsed } from './useTodaySectionCollapsed';
+import { getConnectorIconPath, LOCAL_CONNECTOR_ICON_PATH } from '@/lib/constants/colors';
 import type { TaskEditPolicy } from '@/types';
 import { canEditTaskField, taskFieldBlockedReason } from '@/lib/tasks/client-edit-policy';
 import { getTaskPriorityVisual } from '@/lib/constants/task-formatting';
@@ -83,7 +84,7 @@ const CONNECTOR_ICONS: Record<string, string> = {
 };
 
 function ConnectorIcon({ type, size = 14 }: { type: string; size?: number }) {
-  const src = CONNECTOR_ICONS[type];
+  const src = getConnectorIconPath(type, size) ?? CONNECTOR_ICONS[type];
   if (!src) return <Square size={size} className="text-[var(--text-muted)]" />;
   return <Image src={src} alt={type} width={size} height={size} className="shrink-0" />;
 }
@@ -114,7 +115,7 @@ export function Focus3Panel({
   const [weekItems, setWeekItems] = useState<FocusItem[]>([]);
   const [suggestions, setSuggestions] = useState<FocusSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const { collapsed, setCollapsed } = useTodaySectionCollapsed('focus');
   const [loading, setLoading] = useState(true);
   const [suggesting, setSuggesting] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
@@ -290,12 +291,21 @@ export function Focus3Panel({
     <section className="bg-[var(--surface-1)] rounded-lg border border-[var(--border)] overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)]">
-        <div className="flex items-center gap-2">
-          <Zap size={14} className="text-amber-400" />
-          <h3 className="text-xs uppercase tracking-[0.15em] text-[var(--text-tertiary)] font-semibold">
-            Focus 3
-          </h3>
-        </div>
+        <h3 className="min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={() => setCollapsed(!collapsed)}
+            aria-expanded={!collapsed}
+            aria-controls="my-day-focus-tasks"
+            aria-label="Focus 3"
+            className="flex w-full min-w-0 items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-500)]"
+          >
+            <Zap size={14} className="text-amber-400" />
+            <span className="text-xs uppercase tracking-[0.15em] text-[var(--text-tertiary)] font-semibold">
+              Focus 3
+            </span>
+          </button>
+        </h3>
         <div className="flex items-center gap-2">
           {/* Calm mode launch */}
           {items.length > 0 && (
@@ -339,7 +349,7 @@ export function Focus3Panel({
           <Tooltip content={collapsed ? 'Expand Focus 3' : 'Collapse Focus 3'}>
             <button
               type="button"
-              onClick={() => setCollapsed((current) => !current)}
+              onClick={() => setCollapsed(!collapsed)}
               aria-expanded={!collapsed}
               aria-label={collapsed ? 'Expand Focus 3' : 'Collapse Focus 3'}
               className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--surface-2)] rounded transition-colors"
@@ -353,6 +363,7 @@ export function Focus3Panel({
       <AnimatePresence initial={false}>
         {!collapsed && (
           <motion.div
+            id="my-day-focus-tasks"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}

@@ -6,6 +6,7 @@ import {
   getPendingCaptures,
   queueCapture,
   syncPendingCaptures,
+  type PendingCaptureTaskAttributes,
 } from '@/lib/offline-queue';
 import { OFFLINE_IMAGE_MAX_COUNT } from '@/lib/capture-image';
 
@@ -66,6 +67,50 @@ describe('offline image capture queue', () => {
       sourceListId: 'work-list',
       sourceListName: 'Work',
     });
+  });
+
+  it('replays task attributes and retries My Day assignment without duplicating the task', async () => {
+    const taskIdempotencyKey = 'a33da56b-e1b3-4c50-8b29-1640c65cf389';
+    const attributes: PendingCaptureTaskAttributes = {
+      priority: 'high',
+      dueDate: '2026-12-29',
+      tagSlugs: ['needs-triage'],
+      addToMyDay: true,
+      myDayDate: '2026-12-28',
+    };
+    await queueCapture(
+      'Prepare release',
+      'Ship the mobile changes',
+      undefined,
+      undefined,
+      undefined,
+      attributes,
+      taskIdempotencyKey,
+    );
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'task-42' }), { status: 201 }))
+      .mockResolvedValueOnce(new Response('{}', { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'task-42' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response('{}', { status: 201 }));
+
+    expect(await syncPendingCaptures()).toEqual({ synced: 0, failed: 1 });
+    const [pending] = await getPendingCaptures();
+    expect(pending.attempts).toBe(1);
+
+    expect(await syncPendingCaptures()).toEqual({ synced: 1, failed: 0 });
+    expect(await getPendingCaptures()).toEqual([]);
+
+    const taskRequests = [vi.mocked(fetch).mock.calls[0], vi.mocked(fetch).mock.calls[2]];
+    for (const [, request] of taskRequests) {
+      expect(JSON.parse(String(request?.body))).toMatchObject({
+        priority: 'high',
+        dueDate: '2026-12-29',
+        tagSlugs: ['needs-triage'],
+        idempotencyKey: taskIdempotencyKey,
+      });
+    }
+    expect(vi.mocked(fetch).mock.calls[1][0]).toBe('/api/my-day');
+    expect(vi.mocked(fetch).mock.calls[3][0]).toBe('/api/my-day');
   });
 
   it('bounds the number of image blobs retained offline', async () => {

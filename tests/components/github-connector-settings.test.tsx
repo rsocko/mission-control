@@ -52,6 +52,26 @@ describe('GitHub connector settings', () => {
     }));
   });
 
+  it('shows OWL action type settings only in OWL advanced settings, including when paused', () => {
+    const owl = { ...connector, type: 'document-intelligence', name: 'OWL', enabled: false };
+    const props = {
+      connector: owl,
+      sourceLists: [],
+      onUpdate: vi.fn(),
+      onPurgeSourceList: vi.fn(),
+      onDelete: vi.fn(),
+      confirmDelete: null,
+      setConfirmDelete: vi.fn(),
+      onHealthRefresh: vi.fn(),
+    };
+    const { rerender } = render(<DefaultConnectorEditPanel {...props} activeTab="general" />);
+    expect(screen.queryByRole('heading', { name: 'OWL action types' })).not.toBeInTheDocument();
+    rerender(<DefaultConnectorEditPanel {...props} activeTab="advanced" />);
+    expect(screen.getByRole('heading', { name: 'OWL action types' })).toBeInTheDocument();
+    rerender(<DefaultConnectorEditPanel {...props} connector={connector} activeTab="advanced" />);
+    expect(screen.queryByRole('heading', { name: 'OWL action types' })).not.toBeInTheDocument();
+  });
+
   it('links each connector to pre-filtered sync history', () => {
     render(
       <ConnectorsSection

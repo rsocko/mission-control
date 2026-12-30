@@ -5,6 +5,7 @@ import { Calendar, Check, ChevronDown, ChevronUp, ClipboardPlus, Clock3, Link2, 
 import { Tooltip } from '@/components/ui/Tooltip';
 import { ACTION_META } from '@/components/triage/types';
 import RichPreviewEmbed from '@/components/triage/RichPreviewEmbed';
+import { TaskDetailPanel } from '@/components/task-detail/TaskDetailPanel';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { cn } from '@/lib/utils/cn';
 import { toast } from '@/lib/toast';
@@ -34,12 +35,13 @@ export default function DecisionPanel({
   const [textExpanded, setTextExpanded] = useState(false);
   const [reclassifying, setReclassifying] = useState(false);
   const [showTypePicker, setShowTypePicker] = useState(false);
+  const [closedTaskId, setClosedTaskId] = useState<string | null>(null);
   const [contentTypes, setContentTypes] = useState<Array<{ id: string; name: string; color: string }>>([]);
   const typePickerRef = useRef<HTMLDivElement>(null);
   const toggleText = useCallback(() => setTextExpanded((prev) => !prev), []);
 
   // Reset text expansion when switching items
-  useEffect(() => { setTextExpanded(false); setShowTypePicker(false); }, [selectedItem?.id]);
+  useEffect(() => { setTextExpanded(false); setShowTypePicker(false); setClosedTaskId(null); }, [selectedItem?.id]);
 
   // Load content types for the picker
   useEffect(() => {
@@ -152,6 +154,30 @@ export default function DecisionPanel({
             ) : null}
           </div>
         </div>
+        {closedTaskId === task.taskId ? (
+          <button
+            type="button"
+            onClick={() => setClosedTaskId(null)}
+            className="mt-4 text-sm font-medium text-[var(--accent-300)] hover:text-[var(--accent-200)]"
+          >
+            Show task details
+          </button>
+        ) : (
+          <div className="mt-4 h-[min(65vh,640px)] overflow-hidden rounded-[16px] border border-[var(--border)]">
+            <TaskDetailPanel
+              key={task.taskId}
+              taskId={task.taskId}
+              mode="panel"
+              fillContainer
+              animatePanel={false}
+              onClose={(reason) => {
+                setClosedTaskId(task.taskId);
+                if (reason === 'task-removed') onItemUpdated?.();
+              }}
+              onUpdate={() => onItemUpdated?.()}
+            />
+          </div>
+        )}
         <div className="mt-4">
           <h4 className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--text-tertiary)]">Route task</h4>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">Keep this as an active task, defer the decision, or remove it from your working system.</p>

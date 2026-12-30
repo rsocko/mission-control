@@ -90,6 +90,16 @@ describe('SQLite daily-planning adapter', () => {
           });
         }
       },
+      async seedFrictionEvents(taskId, count) {
+        const insert = sqlite.prepare(`
+          INSERT INTO task_history_events (
+            task_id, event_type, occurred_at, recorded_at, provenance
+          ) VALUES (?, 'due_date_pushed', ?, ?, 'contract')
+        `);
+        for (let index = 0; index < count; index++) {
+          insert.run(taskId, '2026-09-04T12:00:00.000Z', '2026-09-04T12:00:00.000Z');
+        }
+      },
       async countPlanningSignals(taskId, eventType) {
         return Number((sqlite.prepare(`
           SELECT COUNT(*) AS count FROM task_history_events

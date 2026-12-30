@@ -575,6 +575,47 @@ describe('useTaskDetailMutations', () => {
     expect(result.current.mutations.showCloseReasonPicker).toBe(false);
   });
 
+  it('refreshes the task list only after cancellation is persisted', async () => {
+    let resolveFetch!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => {
+      resolveFetch = resolve;
+    })));
+    const onUpdate = vi.fn();
+    const { result } = renderMutations({
+      task: { ...baseTask, connectorType: 'microsoft-todo' },
+      onUpdate,
+    });
+
+    let mutation!: Promise<void>;
+    act(() => {
+      mutation = result.current.mutations.handleStatusChange('cancelled');
+    });
+    expect(result.current.task?.status).toBe('cancelled');
+    expect(onUpdate).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveFetch(jsonResponse({}));
+      await mutation;
+    });
+
+    expect(onUpdate).toHaveBeenCalledOnce();
+    expect(onUpdate).toHaveBeenCalledWith({ status: 'cancelled', statusReason: null });
+  });
+
+  it('keeps the task in its previous state when cancellation fails', async () => {
+    stubFetch(() => jsonResponse({}, false));
+    const onUpdate = vi.fn();
+    const { result } = renderMutations({ onUpdate });
+
+    await act(async () => {
+      await result.current.mutations.handleStatusChange('cancelled');
+    });
+
+    expect(result.current.task?.status).toBe('todo');
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('Failed to update task status');
+  });
+
   it('delegates completion to the host when it owns the workflow', async () => {
     const onComplete = vi.fn();
     const fetchMock = stubFetch(() => jsonResponse({}));

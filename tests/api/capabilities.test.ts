@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { after } from 'next/server';
 import type { ConnectorCapabilities } from '@/types';
 import type {
   TaskFieldStateMutation,
@@ -194,6 +195,7 @@ describe('task route capability enforcement', () => {
   let finalizeTaskRemoval: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    vi.mocked(after).mockReset();
     task = { ...REMOTE_TASK };
     schedule = null;
     fieldStates = [];
@@ -509,6 +511,7 @@ describe('task route capability enforcement', () => {
     }));
 
     expect(response.status).toBe(201);
+    await Promise.all(vi.mocked(after).mock.calls.map(([callback]) => callback()));
     await vi.waitFor(() => {
       expect(leaseMocks.release).toHaveBeenCalledWith(
         expect.any(String),

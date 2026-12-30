@@ -66,6 +66,9 @@ export interface TaskDetail {
   recurrence?: string | null;
   recurrenceMode?: 'schedule' | 'completion';
   recurrenceControl?: RecurrenceControlState;
+  sourceRecurrenceWrite?: { available: boolean; pending: boolean };
+  sourceListMovePending?: boolean;
+  sourceListMoveRecoverable?: boolean;
   effort?: number | null;
   reminderAt?: string | null;
   reminderRelative?: ReminderRelativeRule | null;

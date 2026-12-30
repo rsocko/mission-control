@@ -1034,6 +1034,7 @@ class SqliteScoutReconciliationRepository implements ScoutReconciliationReposito
     const changed = this.db.prepare(`
       UPDATE tasks SET ${assignments}
       WHERE id = ? AND status IN (${placeholders(expectedStatuses.length)})
+        AND sync_status <> 'source_recurrence_pending'
     `).run(...entries.map(([, value]) => value), taskId, ...expectedStatuses);
     if (changed.changes !== 1) {
       throw new ScoutPersistenceConflictError(
@@ -1326,6 +1327,7 @@ class SqliteScoutReconciliationRepository implements ScoutReconciliationReposito
           WHERE id = ? AND status IN (${
             placeholders(decision.completion.expectedStatuses.length)
           })
+            AND sync_status <> 'source_recurrence_pending'
         `).run(
           ...entries.map(([, value]) => value),
           decision.taskId,

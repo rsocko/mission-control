@@ -61,8 +61,8 @@ async function fetchWithRetry(
       if (res.status === 429) {
         const retryAfter = parseInt(res.headers.get('Retry-After') || '5', 10);
         const delay = Math.min(retryAfter * 1000, 30000);
-        connectorLogger.warn({ retryAfterSeconds: retryAfter, attempt: attempt + 1, maxAttempts: maxRetries + 1 }, 'Graph fetch rate limited, retrying');
         if (attempt < maxRetries) {
+          connectorLogger.warn({ retryAfterSeconds: retryAfter, attempt: attempt + 1, maxAttempts: maxRetries + 1 }, 'Graph fetch rate limited, retrying');
           onRequest?.({
             durationMs: Date.now() - startedAt,
             retry: true,
@@ -129,6 +129,17 @@ export function createGraphClient(
         connectorId,
         options,
         3,
+        onRequest,
+      );
+    },
+
+    graphFetchOnce(path: string, options?: RequestInit): Promise<Response> {
+      return fetchWithRetry(
+        `${GRAPH_BASE_URL}${path}`,
+        () => getValidToken(connectorId),
+        connectorId,
+        options,
+        0,
         onRequest,
       );
     },

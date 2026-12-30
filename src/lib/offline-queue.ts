@@ -16,6 +16,7 @@ import {
   OFFLINE_IMAGE_MAX_TOTAL_BYTES,
   type CaptureImageMimeType,
 } from '@/lib/capture-image';
+import type { TaskPriority } from '@/types';
 
 const DB_NAME = 'mission-control-offline';
 const DB_VERSION = 2;
@@ -35,6 +36,8 @@ export interface PendingCapture {
   lastError?: string;
   image?: PendingCaptureImage;
   destination?: PendingCaptureDestination;
+  attributes?: PendingCaptureTaskAttributes;
+  taskIdempotencyKey?: string;
 }
 
 export interface PendingCaptureDestination {
@@ -42,6 +45,14 @@ export interface PendingCaptureDestination {
   connectorInstanceId?: string;
   sourceListId?: string;
   sourceListName?: string;
+}
+
+export interface PendingCaptureTaskAttributes {
+  priority?: TaskPriority;
+  dueDate?: string;
+  tagSlugs?: string[];
+  addToMyDay?: boolean;
+  myDayDate?: string;
 }
 
 export interface PendingCaptureImage {
@@ -110,6 +121,8 @@ export async function queueCapture(
   image?: PendingCaptureImage,
   id = generateId(),
   destination?: PendingCaptureDestination,
+  attributes?: PendingCaptureTaskAttributes,
+  taskIdempotencyKey?: string,
 ): Promise<PendingCapture> {
   const item: PendingCapture = {
     id,
@@ -119,6 +132,9 @@ export async function queueCapture(
     attempts: 0,
     image,
     destination,
+    attributes,
+    taskIdempotencyKey: taskIdempotencyKey
+      ?? (attributes?.addToMyDay ? crypto.randomUUID() : undefined),
   };
 
   const db = await openDB();
@@ -247,8 +263,29 @@ export async function syncPendingCaptures(): Promise<{ synced: number; failed: n
             description: item.body || undefined,
             status: 'todo',
             ...item.destination,
+            ...(item.attributes ? {
+              priority: item.attributes.priority,
+              dueDate: item.attributes.dueDate,
+              tagSlugs: item.attributes.tagSlugs,
+            } : {}),
+            ...(item.taskIdempotencyKey ? { idempotencyKey: item.taskIdempotencyKey } : {}),
           }),
         });
+        if (res.ok && item.attributes?.addToMyDay) {
+          const task = await res.json() as { id?: unknown };
+          if (typeof task.id !== 'string' || !task.id) {
+            throw new Error('Task sync response did not include an ID');
+          }
+          const myDayResponse = await fetch('/api/my-day', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              taskId: task.id,
+              date: item.attributes.myDayDate,
+            }),
+          });
+          if (!myDayResponse.ok) throw new Error(`HTTP ${myDayResponse.status}`);
+        }
       }
 
       if (res.ok) {

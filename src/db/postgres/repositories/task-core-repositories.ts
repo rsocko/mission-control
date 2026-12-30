@@ -59,6 +59,7 @@ import {
   weeklyOneThing,
 } from '../schema';
 import { canonicalTaskSourceType } from '@/lib/tasks/source-hierarchy';
+import { SOURCE_RECURRENCE_PENDING, sourceRecurrenceFenceAllows } from '@/lib/recurrence/source-write-operation';
 import { getLocalToday } from '@/lib/utils/date';
 import { taskTimeActivities } from '../schema/tasks';
 import type { PostgresDatabase, PostgresTransaction } from '../runtime';
@@ -78,6 +79,7 @@ import {
   resolvePostgresTaskTransferIdentityTargets,
 } from './task-transfer-identity';
 import { cleanupTaskAssociationsInTransaction } from './task-deletion';
+import { PLANNING_FRICTION_EVENT_TYPES } from '@/db/persistence/planning-signals';
 import { decodeLenientJsonArray, decodeLenientJsonObject } from '@/db/persistence/value-codecs';
 import { eventSubscriptionMatches, parseEventTypes } from '@/db/persistence/event-outbox';
 import { mergeSmartScoreMomentumRows } from '@/lib/tasks/core/smart-score-momentum';
@@ -1683,6 +1685,26 @@ async function repointTaskReferences(
     sql`UPDATE project_auto_include_exclusions SET task_id = ${successorTaskId} WHERE task_id = ${sourceTaskId}`,
   ];
   for (const statement of simpleRepoints) await tx.execute(statement);
+
+  const frictionTypes = sql.join(PLANNING_FRICTION_EVENT_TYPES.map(type => sql`${type}`), sql`, `);
+  const now = new Date().toISOString();
+  await tx.execute(sql`
+    INSERT INTO attention_snoozes (task_id, snoozed_at, until_at, signal_count)
+    SELECT ${successorTaskId}, s.snoozed_at, s.until_at,
+      (SELECT COUNT(*) FROM task_history_events h
+       WHERE h.task_id = ${successorTaskId} AND h.event_type IN (${frictionTypes}))
+    FROM attention_snoozes s
+    WHERE s.task_id = ${sourceTaskId}
+      AND (s.until_at IS NULL OR s.until_at > ${now})
+      AND s.signal_count >= (SELECT COUNT(*) FROM task_history_events h
+        WHERE h.task_id = ${sourceTaskId} AND h.event_type IN (${frictionTypes}))
+    ON CONFLICT (task_id) DO UPDATE SET
+      snoozed_at = EXCLUDED.snoozed_at, until_at = EXCLUDED.until_at, signal_count = EXCLUDED.signal_count
+    WHERE (attention_snoozes.until_at IS NOT NULL AND attention_snoozes.until_at <= ${now})
+      OR attention_snoozes.signal_count < (SELECT COUNT(*) FROM task_history_events h
+        WHERE h.task_id = ${successorTaskId} AND h.event_type IN (${frictionTypes}))
+  `);
+  await tx.execute(sql`DELETE FROM attention_snoozes WHERE task_id = ${sourceTaskId}`);
 
   await rebuildProjectPlacements(tx, sourceTaskId, successorTaskId);
 
@@ -3844,6 +3866,9 @@ class PostgresTaskMutationRepository implements TaskMutationRepository {
         .where(eq(tasks.id, request.taskId)).limit(1).for('update');
       if (!current) return { kind: 'not-found' } as const;
       const currentTask = toMoveTaskRow(current);
+      if (!sourceRecurrenceFenceAllows(currentTask, request.patch, request.sourceRecurrenceFence)) {
+        return { kind: 'revision-conflict', currentUpdatedAt: currentTask.updatedAt } as const;
+      }
       if (currentTask.updatedAt !== request.expectedUpdatedAt) {
         return { kind: 'revision-conflict', currentUpdatedAt: currentTask.updatedAt } as const;
       }
@@ -4001,6 +4026,8 @@ class PostgresTaskMutationRepository implements TaskMutationRepository {
             status: 'todo',
             localDisposition: 'active',
             dueDate: successor.dueDate,
+            pushCount: 0,
+            snoozedUntil: null,
             createdAt: request.now,
             updatedAt: request.now,
             completedAt: null,
@@ -4164,7 +4191,8 @@ class PostgresTaskRemovalRepository implements TaskRemovalRepository {
       const [current] = await tx.select(MOVE_TASK_COLUMNS).from(tasks)
         .where(eq(tasks.id, input.taskId)).limit(1).for('update');
       if (!current) return { kind: 'not-found' } as const;
-      if (String(current.updatedAt) !== input.expectedUpdatedAt) {
+      if (String(current.updatedAt) !== input.expectedUpdatedAt
+        || current.syncStatus === SOURCE_RECURRENCE_PENDING) {
         return {
           kind: 'revision-conflict',
           currentUpdatedAt: String(current.updatedAt),
@@ -4446,6 +4474,7 @@ class PostgresWriteThroughTaskMoveRepository implements WriteThroughTaskMoveRepo
         eq(tasks.sourceId, request.expectedSourceId),
         eq(tasks.connectorInstanceId, request.expectedSourceConnectorInstanceId),
         eq(tasks.syncStatus, request.expectedSyncStatus),
+        ne(tasks.syncStatus, SOURCE_RECURRENCE_PENDING),
       )).returning({ id: tasks.id });
       return claimed.length === 1;
     });
@@ -5997,6 +6026,21 @@ class PostgresTaskOrganizationRepository implements TaskOrganizationRepository {
       sourceListId: tasks.sourceListId,
     }).from(tasks).where(eq(tasks.id, taskId)).limit(1);
     return row ?? null;
+  }
+
+  async findTaskMoveToListBySource(connectorInstanceId: string, sourceId: string): Promise<TaskMoveToListTaskRow | null> {
+    const rows = await this.db.select({
+      id: tasks.id,
+      sourceId: tasks.sourceId,
+      connectorType: tasks.connectorType,
+      connectorInstanceId: tasks.connectorInstanceId,
+      sourceListId: tasks.sourceListId,
+    }).from(tasks).where(and(
+      eq(tasks.connectorInstanceId, connectorInstanceId),
+      eq(tasks.sourceId, sourceId),
+      isNull(tasks.deletedAt),
+    )).limit(2);
+    return rows.length === 1 ? rows[0] : null;
   }
 
   async finalizeTaskMoveToList(input: {

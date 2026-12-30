@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAppMode, setAppMode, getSettings, updateSettings, type AppMode } from '@/lib/mode';
+import { getAppMode, setAppMode, getSettings, getTimezone, updateSettings, type AppMode } from '@/lib/mode';
 import { isPublicDemoMode } from '@/lib/public-demo';
 import { resolveRelativeReminderMutation } from '@/lib/tasks/relative-reminder';
 import {
@@ -18,6 +18,7 @@ export async function GET() {
   return NextResponse.json({
     ...settings,
     mode,
+    effectiveTimezone: getTimezone(settings),
     publicDemo: isPublicDemoMode(),
     databaseBackend,
     demoOperationsSupported,

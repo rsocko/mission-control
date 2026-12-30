@@ -79,6 +79,7 @@ export function mapGraphTask(
     metadata: {
       graphId: graphTask.id,
       listId,
+      graphLastModifiedDateTime: graphTask.lastModifiedDateTime,
       wellKnownListName: wellKnownListName || undefined,
       hasAttachments: graphTask.hasAttachments,
       ...(graphTask.linkedResources
@@ -169,6 +170,7 @@ export function mapSubstrateTask(
     metadata: {
       graphId: String(subTask.Id || ''),
       listId,
+      graphLastModifiedDateTime: null,
       isHiddenList: true,
       recurrence,
       recurrenceIdentity,

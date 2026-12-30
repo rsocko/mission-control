@@ -128,6 +128,7 @@ class TestResizeObserver {
 describe('TodayRoutinesSection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     useListAnimate.mockReturnValue([listAnimateRef]);
     vi.stubGlobal('ResizeObserver', TestResizeObserver);
   });
@@ -233,6 +234,36 @@ describe('TodayRoutinesSection', () => {
 
     expect(screen.getByText('Routine 9')).toBeInTheDocument();
     expect(screen.getByText('All 9 routines shown')).toBeInTheDocument();
+  });
+
+  it('restores a manually collapsed section after remounting', async () => {
+    mockFetch([routine(1)]);
+    const { unmount } = render(<TodayRoutinesSection />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Collapse routines' }));
+    unmount();
+
+    render(<TodayRoutinesSection />);
+    expect(await screen.findByRole('button', { name: 'Expand routines' })).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Expand routines' }));
+    expect(screen.getByText('Routine 1')).toBeInTheDocument();
+  });
+
+  it('preserves a manually expanded completed section on reload', async () => {
+    mockFetch([routine(1, { weekCompletions: [{ date: '2026-07-29', id: 'completion-1' }] })]);
+    const { unmount } = render(<TodayRoutinesSection />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Expand routines' }));
+    unmount();
+
+    render(<TodayRoutinesSection />);
+    expect(await screen.findByRole('button', { name: 'Collapse routines' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Routine 1')).toBeInTheDocument();
+  });
+
+  it('automatically collapses completed routines in Strict Mode when no preference exists', async () => {
+    mockFetch([routine(1, { weekCompletions: [{ date: '2026-07-29', id: 'completion-1' }] })]);
+    render(<React.StrictMode><TodayRoutinesSection /></React.StrictMode>);
+
+    expect(await screen.findByRole('button', { name: 'Expand routines' })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('marks a routine complete and automatically collapses the completed section', async () => {

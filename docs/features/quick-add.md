@@ -63,6 +63,27 @@ Quick Add supports:
 
 Pending tasks appear as editable chips before creation.
 
+After a task is saved, its suggestions remain available until you begin typing
+the next task, dismiss them, or they time out.
+
+Tag suggestions use existing tags whose names match the task or list, or tags
+used on substantially similar task titles from the same source. They do not
+create new tags or rely on source, list, or project popularity alone. Review
+and apply suggestions explicitly.
+
+Quick Add shows **Saving...** while a request is pending and stops waiting after
+30 seconds. Failed items stay as pending chips with an error explaining what
+happened. Press **Add** to retry them: each item keeps its creation ID, so a lost
+response does not create another copy. A failure to add a saved task to My Day
+is reported separately and does not requeue the task for creation.
+
+Task creation acknowledges the local save before starting provider write-through
+and project auto-include evaluation. These run independently after the response,
+so a Microsoft To Do sync holding a project-rule lock does not keep Quick Add
+in **Saving...**. Remote tasks remain pending for the sync worker until their
+provider write succeeds; automatic project membership may appear shortly after
+the save. Explicit project assignments are saved with the task.
+
 ## View context
 
 The global bar inherits useful defaults from the active view. For example, tasks created from My Day are added to My Day, and list-filtered views use the active list unless the destination is changed.

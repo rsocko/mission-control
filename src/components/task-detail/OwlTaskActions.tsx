@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { postOwlTaskAction, type OwlTaskActionUpdate } from './task-detail-api';
+import { normalizeDocHubUrl } from '@/lib/connectors/document-intelligence/doc-hub-links';
 import type { TaskDetailMetadata } from './task-detail-types';
 import { OwlPaymentCheck } from './OwlPaymentCheck';
 
@@ -32,6 +33,8 @@ const URGENCY_VALUES = [
 
 export interface OwlTaskActionsProps {
   taskId: string;
+  /** OWL action ID */
+  sourceId?: string;
   metadata: TaskDetailMetadata;
   snoozedUntil?: string | null;
   onTaskUpdate: (update: OwlTaskActionUpdate) => void;
@@ -51,6 +54,7 @@ function tomorrowMorning(now: Date): Date {
 
 export function OwlTaskActions({
   taskId,
+  sourceId,
   metadata,
   snoozedUntil,
   onTaskUpdate,
@@ -68,7 +72,9 @@ export function OwlTaskActions({
     || urgency !== (metadata.urgency || 'medium')
     || amount !== initialAmount;
   const primaryActionUrl = normalizeActionUrl(metadata.primaryActionUrl);
-  const reviewUrl = normalizeActionUrl(metadata.reviewUrl || metadata.docHubUrl);
+  const reviewUrl = normalizeActionUrl(
+    normalizeDocHubUrl(metadata.reviewUrl || metadata.docHubUrl, sourceId),
+  );
   const generalSourceActions = metadata.sourceActions?.filter((sourceAction) => (
     sourceAction.id !== 'check_payment'
     && sourceAction.id !== 'confirm_payment_and_complete'
@@ -341,6 +347,9 @@ export function OwlTaskActions({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
+                {metadata.actionType && !ACTION_TYPES.some(([value]) => value === metadata.actionType) && (
+                  <SelectItem value={metadata.actionType}>{metadata.actionType}</SelectItem>
+                )}
                 {ACTION_TYPES.map(([value, label]) => (
                   <SelectItem key={value} value={value}>{label}</SelectItem>
                 ))}

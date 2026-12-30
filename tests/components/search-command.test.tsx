@@ -556,6 +556,44 @@ describe('SearchCommand', () => {
     expect(screen.getByText('Task only')).toBeInTheDocument();
   });
 
+  it('can include completed tasks directly from an empty search', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url === '/api/hub-projects') return Promise.resolve(projectResponse());
+      if (url === '/api/connectors') return Promise.resolve(connectorResponse());
+      if (url.includes('__status_check__')) {
+        return Promise.resolve(jsonResponse({ semanticEnabled: false, semanticAvailable: false, results: [] }));
+      }
+      if (url.includes('mode=keyword')) {
+        return Promise.resolve(jsonResponse({
+          results: url.includes('excludeDone=true')
+            ? []
+            : [result('completed', 'Completed quokka', { metadata: { status: 'done' } })],
+        }));
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    render(<SearchCommand />);
+    fireEvent.change(openSearch(), { target: { value: 'quokka' } });
+    expect(await screen.findByText('No matching results.')).toBeInTheDocument();
+    const include = screen.getByRole('button', { name: 'Completed hidden · Include' });
+    expect(include).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(include);
+
+    expect(await screen.findByText('Completed quokka')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Completed included · Hide' })).toHaveAttribute('aria-pressed', 'true');
+    expect(fetchSpy.mock.calls.some(([url]) => (
+      String(url).includes('q=quokka')
+      && String(url).includes('mode=keyword')
+      && !String(url).includes('excludeDone=true')
+    ))).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Completed included · Hide' }));
+    expect(await screen.findByText('No matching results.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Completed hidden · Include' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('shows and expands truncated search results', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = String(input);

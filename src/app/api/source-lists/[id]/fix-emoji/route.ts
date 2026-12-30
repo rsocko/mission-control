@@ -15,6 +15,8 @@ import {
   runWithConnectorOperationLease,
 } from '@/lib/sync/connector-lock';
 import { getConnectorManagementPersistence } from '@/lib/connectors/management-service';
+import { getTaskCorePersistence } from '@/lib/tasks/core/runtime';
+import { moveMicrosoftTodoTaskWithFence } from '@/lib/connectors/microsoft-todo/fenced-list-move';
 import type {
   ConnectorManagementPersistence,
   SourceListRepairMoveResult,
@@ -386,14 +388,57 @@ async function executeMigration(input: MigrationExecutionInput) {
   const resultsByTaskId = new Map(
     repair.moveResults.map((result) => [result.taskId, result]),
   );
+  const taskCore = connector.type === 'microsoft-todo' ? await getTaskCorePersistence() : null;
   for (let index = 0; index < taskSnapshot.length; index += 1) {
     const task = taskSnapshot[index];
     const previous = resultsByTaskId.get(task.id);
-    if (!previous?.success) {
+    if (taskCore && previous && !previous.success && previous.outcome !== 'not-started') {
+      resultsByTaskId.set(task.id, {
+        ...previous,
+        outcome: 'unknown',
+        error: 'Previous move outcome is unconfirmed; do not retry and check both lists',
+      });
+      await persistence.checkpointSourceListRepair({
+        id: repairId,
+        status: 'running',
+        newListId,
+        taskSnapshot,
+        moveResults: [...resultsByTaskId.values()],
+      });
+    } else if (!previous?.success) {
       let result: SourceListRepairMoveResult;
+      let outcome: 'not-started' | 'unknown' = 'not-started';
       try {
         const compositeId = `${sourceList.sourceId}:${task.id}`;
-        const movedTaskId = await connector.moveTaskToList(compositeId, newListId);
+        let movedTaskId: string | void;
+        if (taskCore) {
+          const local = await taskCore.organization.findTaskMoveToListBySource(
+            sourceList.connectorInstanceId, compositeId,
+          );
+          if (!local) {
+            throw new Error('Task is not uniquely available in Mission Control; sync it before migrating');
+          }
+          outcome = 'unknown';
+          const move = await moveMicrosoftTodoTaskWithFence({
+            persistence: taskCore,
+            connector,
+            taskId: local.id,
+            sourceId: local.sourceId,
+            sourceListId: local.sourceListId,
+            connectorInstanceId: local.connectorInstanceId,
+            targetListId: newListId,
+          });
+          if (move.status === 'busy' || move.status === 'rejected') {
+            outcome = 'not-started';
+            throw new Error(move.status === 'busy' ? 'Task has an ongoing change; it was not moved' : move.message);
+          }
+          if (move.status === 'unknown') {
+            throw new Error('Move outcome is unconfirmed; do not retry and check both lists');
+          }
+          movedTaskId = move.sourceId;
+        } else {
+          movedTaskId = await connector.moveTaskToList(compositeId, newListId);
+        }
         result = {
           taskId: task.id,
           title: task.title,
@@ -408,6 +453,7 @@ async function executeMigration(input: MigrationExecutionInput) {
           status: task.status,
           success: false,
           error: err instanceof Error ? err.message : String(err),
+          ...(taskCore ? { outcome } : {}),
         };
       }
       resultsByTaskId.set(task.id, result);

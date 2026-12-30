@@ -780,7 +780,7 @@ export function MobileSearchScreen({
                   </div>
                   <h3 className="mt-4 text-lg font-semibold text-[var(--text-primary)]">No results found</h3>
                   <p className="mt-2 max-w-xs text-sm leading-6 text-[var(--text-secondary)]">
-                    Try a broader query, switch filters, or explore one of the suggested searches.
+                    All words must match. Try fewer keywords, switch filters, or explore a suggested search.
                   </p>
                   {note ? (
                     <p className="mt-3 text-xs text-[var(--text-tertiary)]">{note}</p>

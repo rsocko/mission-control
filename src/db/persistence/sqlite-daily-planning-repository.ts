@@ -29,6 +29,7 @@ import type {
   WeeklyOneThingRecord,
 } from './daily-planning';
 import { createSqliteAIDailyPlanningExtensions } from './sqlite-ai-workflow-repository';
+import { myDaySuggestionOrder } from './my-day-suggestion-order';
 
 const BATCH_SIZE = 400;
 
@@ -676,24 +677,49 @@ export function createSqliteDailyPlanningPersistence(
         const openTopVisible = `${openTask('t')} AND ${topLevelTask('t')}
           AND ${activeVisibleTask('t')}`;
 
-        const carriedIds = (sqlite.prepare(`
-          SELECT task_id AS taskId FROM my_day_items
-          GROUP BY task_id HAVING COUNT(*) >= ?
-          ORDER BY task_id
-        `).all(query.carriedForwardMinimum) as Array<{ taskId: string }>)
-          .map((row) => row.taskId)
-          .filter((taskId) => !excluded.has(taskId));
+        const carriedRows = sqlite.prepare(`
+          SELECT m.task_id AS taskId, COUNT(*) AS appearanceCount FROM my_day_items m
+          INNER JOIN tasks t ON t.id = m.task_id
+          WHERE ${openTopVisible}
+            AND (t.due_date IS NULL OR substr(t.due_date, 1, 10) <= ?)
+            AND NOT EXISTS (
+              SELECT 1 FROM task_schedules s
+              WHERE s.task_id = t.id AND substr(s.scheduled_date, 1, 10) > ?
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM my_day_items today WHERE today.task_id = t.id AND today.date = ?
+            )
+          GROUP BY m.task_id HAVING COUNT(*) >= ?
+          ORDER BY m.task_id
+        `).all(query.date, query.date, query.date, query.carriedForwardMinimum) as Array<{
+          taskId: string;
+          appearanceCount: number;
+        }>;
+        const carriedCounts = new Map(carriedRows.map((row) => [row.taskId, toCount(row.appearanceCount)]));
+        const carriedIds = carriedRows.map((row) => row.taskId).filter((taskId) => !excluded.has(taskId));
 
         const signalRows = query.frictionEventTypes.length > 0
           ? sqlite.prepare(`
-              SELECT task_id AS taskId, COUNT(*) AS count
-              FROM task_history_events
-              WHERE event_type IN (${placeholders(query.frictionEventTypes.length)})
-                AND occurred_at >= ?
-              GROUP BY task_id
-              ORDER BY COUNT(*) DESC, task_id
-              LIMIT ?
-            `).all(...query.frictionEventTypes, query.frictionSince, limit) as Array<{
+              SELECT h.task_id AS taskId, COUNT(*) AS count
+              FROM task_history_events h
+              INNER JOIN tasks t ON t.id = h.task_id
+              WHERE h.event_type IN (${placeholders(query.frictionEventTypes.length)})
+                AND h.occurred_at >= ?
+                AND ${openTopVisible}
+                AND (t.due_date IS NULL OR substr(t.due_date, 1, 10) <= ?)
+                AND NOT EXISTS (
+                  SELECT 1 FROM task_schedules s
+                  WHERE s.task_id = t.id AND substr(s.scheduled_date, 1, 10) > ?
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM my_day_items m WHERE m.task_id = t.id AND m.date = ?
+                )
+              GROUP BY h.task_id
+              ORDER BY COUNT(*) DESC, h.task_id
+            `).all(
+              ...query.frictionEventTypes, query.frictionSince, query.date,
+              query.date, query.date,
+            ) as Array<{
               taskId: string;
               count: number;
             }>
@@ -704,12 +730,11 @@ export function createSqliteDailyPlanningPersistence(
           .filter((taskId) => !excluded.has(taskId));
 
         const byIds = (ids: readonly string[]): MyDaySuggestionRecord[] => (
-          ids.length === 0 ? [] : (sqlite.prepare(`
+          chunk(ids).flatMap((batch) => (sqlite.prepare(`
             SELECT ${SUGGESTION_COLUMNS} FROM tasks t
-            WHERE t.id IN (${placeholders(ids.length)}) AND ${openTopVisible}
+            WHERE t.id IN (${placeholders(batch.length)}) AND ${openTopVisible}
             ORDER BY t.id
-            LIMIT ?
-          `).all(...ids, limit) as RawSuggestionRow[]).map(suggestionFromRow)
+          `).all(...batch) as RawSuggestionRow[]).map(suggestionFromRow))
         );
 
         const planningSignals: MyDaySignalledSuggestionRecord[] = byIds(signalIds)
@@ -719,7 +744,10 @@ export function createSqliteDailyPlanningPersistence(
           items,
           suggestions: {
             planningSignals,
-            carriedForward: byIds(carriedIds),
+            carriedForward: byIds(carriedIds).map((task) => ({
+              ...task,
+              myDayAppearanceCount: carriedCounts.get(task.id) ?? 0,
+            })),
             yesterday: listSuggestions(`
               SELECT ${SUGGESTION_COLUMNS} FROM my_day_items m
               INNER JOIN tasks t ON t.id = m.task_id
@@ -772,28 +800,22 @@ export function createSqliteDailyPlanningPersistence(
                 AND (
                   t.due_date <= ?
                   OR t.priority IN ('critical', 'high')
-                  OR t.planning_horizon IN ('now', 'next')
+                  OR t.planning_horizon IN ('next', 'soon')
                   OR t.push_count >= 2
                 )
-              ORDER BY
-                CASE
-                  WHEN t.due_date < ? THEN 0
-                  WHEN t.due_date = ? THEN 1
-                  WHEN t.priority = 'critical' THEN 2
-                  WHEN t.priority = 'high' THEN 3
-                  WHEN t.planning_horizon = 'now' THEN 4
-                  WHEN t.planning_horizon = 'next' THEN 5
-                  WHEN t.push_count >= 2 THEN 6
-                  ELSE 7
-                END,
-                CASE WHEN t.due_date < ? THEN t.due_date END DESC,
-                t.due_date,
-                t.push_count DESC,
-                t.updated_at DESC,
-                t.id
+                AND NOT EXISTS (
+                  SELECT 1 FROM my_day_items m WHERE m.task_id = t.id AND m.date = ?
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM my_day_suggestion_exclusions e
+                  WHERE e.task_id = t.id AND e.date = ?
+                )
+              ORDER BY ${myDaySuggestionOrder('?')}
               LIMIT ?
             `, [
               query.dueThrough,
+              query.date,
+              query.date,
               query.date,
               query.date,
               query.date,
@@ -808,11 +830,51 @@ export function createSqliteDailyPlanningPersistence(
             repeatedlyRescheduled: listSuggestions(`
               SELECT ${SUGGESTION_COLUMNS} FROM tasks t
               WHERE t.push_count >= 2 AND ${openTopVisible}
+                AND (t.due_date IS NULL OR substr(t.due_date, 1, 10) <= ?)
+                AND NOT EXISTS (
+                  SELECT 1 FROM task_schedules s
+                  WHERE s.task_id = t.id AND substr(s.scheduled_date, 1, 10) > ?
+                )
+                AND NOT EXISTS (
+                  SELECT 1 FROM my_day_items m WHERE m.task_id = t.id AND m.date = ?
+                )
               ORDER BY t.push_count DESC, t.due_date, t.id
-              LIMIT ?
-            `, [limit], excluded),
+            `, [query.date, query.date, query.date], excluded),
           },
         };
+      },
+
+      async listAttentionSnoozes(now, eventTypes) {
+        if (eventTypes.length === 0) throw new Error('Planning friction event types are required');
+        return sqlite.prepare(`
+          SELECT s.task_id AS taskId, s.until_at AS untilAt
+          FROM attention_snoozes s
+          WHERE (s.until_at IS NULL OR s.until_at > ?)
+            AND s.signal_count >= (
+              SELECT COUNT(*) FROM task_history_events h
+              WHERE h.task_id = s.task_id AND h.event_type IN (${placeholders(eventTypes.length)})
+            )
+        `).all(now, ...eventTypes) as Array<{ taskId: string; untilAt: string | null }>;
+      },
+
+      async snoozeAttention(command) {
+        if (command.eventTypes.length === 0) throw new Error('Planning friction event types are required');
+        const result = sqlite.prepare(`
+          INSERT INTO attention_snoozes (task_id, snoozed_at, until_at, signal_count)
+          SELECT t.id, ?, ?, (
+            SELECT COUNT(*) FROM task_history_events h
+            WHERE h.task_id = t.id AND h.event_type IN (${placeholders(command.eventTypes.length)})
+          )
+          FROM tasks t WHERE t.id = ?
+          ON CONFLICT(task_id) DO UPDATE SET
+            snoozed_at = excluded.snoozed_at, until_at = excluded.until_at,
+            signal_count = excluded.signal_count
+        `).run(command.now, command.untilAt, ...command.eventTypes, command.taskId);
+        return result.changes > 0;
+      },
+
+      async restoreAttention(taskId) {
+        sqlite.prepare('DELETE FROM attention_snoozes WHERE task_id = ?').run(taskId);
       },
 
       async listSuggestionExclusions(date) {

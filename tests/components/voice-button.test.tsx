@@ -65,4 +65,12 @@ describe('VoiceButton', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop voice input' }));
     expect(voiceCapture.stopListening).toHaveBeenCalledOnce();
   });
+
+  it('keeps the active transcript below the capture toolbar', () => {
+    voiceCapture.state = 'listening';
+    render(<VoiceButton onTranscript={vi.fn()} toolbar />);
+
+    expect(screen.getByRole('button', { name: 'Stop voice input' })).toHaveClass('row-start-1');
+    expect(screen.getByRole('status')).toHaveClass('col-span-full', 'row-start-2');
+  });
 });

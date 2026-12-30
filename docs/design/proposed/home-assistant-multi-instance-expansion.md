@@ -739,6 +739,9 @@ shows the update is no longer available.
 - Each update opens its own detail and action lifecycle. An outbound summary
   deep-links to the existing filtered notification list rather than opening a
   second summary-detail surface.
+- Firmware update titles include a distinct Home Assistant entity friendly name,
+  or its entity ID when a distinct friendly name is unavailable. Redundant
+  system-update context and non-firmware updates retain their original titles.
 - Settings show each Home Assistant instance as a separate connector card.
   Expanded settings group Connection, Sources, Attention, and Actions.
 

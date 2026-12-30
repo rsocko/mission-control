@@ -56,6 +56,32 @@ function humanizeIdentifier(value: string): string {
   return words ? words[0].toUpperCase() + words.slice(1) : value;
 }
 
+function updateNameKey(value: string): string {
+  return value.toLowerCase()
+    .replace(/^update\./, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b(?:firmware|update)\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function updateTitle(entity: HomeAssistantState, title: string): string {
+  const attributes = entity.attributes ?? {};
+  if (text(attributes.device_class) !== 'firmware' || !text(attributes.title)) return title;
+
+  const titleKey = updateNameKey(title);
+  const friendlyName = text(attributes.friendly_name);
+  const friendlyKey = friendlyName ? updateNameKey(friendlyName) : '';
+  if (friendlyName && friendlyKey && friendlyKey !== titleKey) {
+    return `${title} · ${friendlyName}`;
+  }
+
+  const entityKey = updateNameKey(entity.entity_id);
+  return entityKey && entityKey !== titleKey
+    ? `${title} · ${entity.entity_id}`
+    : title;
+}
+
 function sourceUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/+$/, '')}${path}`;
 }
@@ -160,7 +186,10 @@ export function buildUpdateNotifications(input: {
 
     const latestVersion = text(attributes.latest_version) ?? 'available';
     const installedVersion = text(attributes.installed_version) ?? 'unknown';
-    const title = text(attributes.title) ?? text(attributes.friendly_name) ?? entity.entity_id;
+    const title = updateTitle(
+      entity,
+      text(attributes.title) ?? text(attributes.friendly_name) ?? entity.entity_id,
+    );
     const supportedFeatures = finiteNumber(attributes.supported_features) ?? 0;
     const critical = input.criticalEntityPatterns.some(pattern => matchPattern(entity.entity_id, pattern));
     const progress = finiteNumber(attributes.update_percentage);

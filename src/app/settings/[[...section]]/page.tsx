@@ -53,6 +53,7 @@ import { PriorityEntitiesPanel } from '@/components/smart-score';
 import { SETTINGS_SECTION_NAMES, type SettingsSection } from '../settings-search';
 import { useSettingsAdministration } from '../useSettingsAdministration';
 import { useSettingsSearchFocus } from '../useSettingsSearchFocus';
+import { toast } from '@/lib/toast';
 import {
   DesktopSettingsSubsections,
   MobileSettingsSubsectionJump,
@@ -60,6 +61,7 @@ import {
 import {
   readConnectorSettingsState,
   updateConnectorSettingsHistory,
+  findOwlConnectorId,
 } from '../connector-settings-navigation';
 
 type ActiveSection = SettingsSection;
@@ -189,6 +191,26 @@ export default function SettingsPage() {
     setSelectedConnectorTab(tab);
     updateConnectorRoute(selectedConnector, tab, true);
   }, [selectedConnector, updateConnectorRoute]);
+
+  useEffect(() => {
+    if (activeSection !== 'connectors' || loading) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('connectorType') !== 'document-intelligence') return;
+    const connectorId = findOwlConnectorId(connectors);
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      if (!connectorId) {
+        toast.error('OWL connector unavailable. Check your connection, or add or restore one in Connectors.');
+        updateConnectorRoute(null, 'general', true);
+        return;
+      }
+      setSelectedConnector(connectorId);
+      setSelectedConnectorTab('advanced');
+      updateConnectorRoute(connectorId, 'advanced', true);
+    });
+    return () => { active = false; };
+  }, [activeSection, connectors, loading, setSelectedConnector, updateConnectorRoute]);
 
   useEffect(() => {
     const syncFromHistory = () => {

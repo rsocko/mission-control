@@ -30,7 +30,7 @@ import { extractRecurrenceFromMetadata } from '@/lib/utils/recurrence';
 import { BulkDispositionButtons, BulkMoveDropdown, BulkMoveToProjectDropdown, BulkMoveToSourceButton, BulkDueDateDropdown, BulkTagDropdown, BulkPriorityDropdown, BulkStatusDropdown, executeBulkOperation, resolveSelectionAnchorIndex } from '@/components/bulk-actions';
 import { AddTaskModal, SaveTemplateModal } from '@/components/add-task';
 import { CONNECTOR_ICONS, PRIORITY_COLORS, PRIORITY_LABELS, STATUS_COLORS, STATUS_LABELS } from '@/types/dashboard';
-import { getTagPillStyle } from '@/lib/constants/colors';
+import { getConnectorIconPath, getTagPillStyle } from '@/lib/constants/colors';
 import {
   selectedTaskFieldAllowedValues,
   selectedTaskFieldBlockedReason,
@@ -457,7 +457,14 @@ function DashboardWorkspace({ isAllTasksPage = false }: { isAllTasksPage?: boole
                   <div className="flex items-center gap-2 flex-wrap justify-center">
                     {state.sourceFilter && (
                       <span className="bg-blue-900/30 text-blue-300 px-2 py-0.5 rounded-full text-xs border border-blue-800/40 flex items-center gap-1">
-                        {CONNECTOR_ICONS[state.sourceFilter] && <Image src={CONNECTOR_ICONS[state.sourceFilter]} alt="" width={10} height={10} />}
+                        {CONNECTOR_ICONS[state.sourceFilter] && (
+                          <Image
+                            src={getConnectorIconPath(state.sourceFilter, 10) ?? CONNECTOR_ICONS[state.sourceFilter]}
+                            alt=""
+                            width={10}
+                            height={10}
+                          />
+                        )}
                         {state.sourceFilter}
                         <button onClick={() => { actions.setSourceFilter(null); actions.setListFilter(null); actions.setListGroupFilter(null); }} className="ml-1 hover:text-white">×</button>
                       </span>
@@ -589,7 +596,7 @@ function DashboardWorkspace({ isAllTasksPage = false }: { isAllTasksPage?: boole
                         }}
                       >
                         <span className={`text-xs text-[var(--text-muted)] transition-transform duration-150 ${isCollapsed ? '' : 'rotate-90'}`}>▶</span>
-                        <span className="text-sm font-bold text-[var(--accent-400)] uppercase tracking-wide">{row.label}</span>
+                        <span className="text-sm font-semibold text-[var(--text-primary)]">{row.label}</span>
                         <span className="text-xs text-[var(--text-muted)]">
                           ({row.totalCount && row.totalCount > row.count
                             ? `${row.count} of ${row.totalCount}`

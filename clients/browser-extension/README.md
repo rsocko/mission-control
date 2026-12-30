@@ -59,6 +59,68 @@ All importers normalize items to the same shape as the single-item capture flow
 and are deduplicated server-side by `sourceId`/canonical URL, so re-running
 an import is safe and only ingests new items.
 
+### Local history and repeat imports
+
+The extension stores checkpoints in this browser profile's `chrome.storage.local`,
+separately for each Mission Control URL, source account, and feed/collection/board.
+These checkpoints survive closing the popup, restarting the browser, and reloading
+the extension; they are not synced to other browsers. Existing imports made before
+this feature need one pass to establish a local checkpoint.
+
+- **Reddit and Instagram:** check the newest saved items first. Once the previous
+  item-ID boundary is reached, a completed history stops there; an unfinished
+  history resumes its saved pagination cursor. Page limits, interrupted tabs,
+  expired cursors, and failed submissions never count as full completion.
+- **Pinterest and TikTok:** record history independently for each board/collection
+  and avoid resubmitting acknowledged items. These lists are not assumed to be
+  strictly newest-saved-first, so they still paginate rather than using a cutoff
+  that could miss reordered items.
+- **Facebook and X:** avoid resubmitting locally recorded items when the account
+  can be identified. A scroll stall or **Finish** action ends the current run
+  without proving that all historical items were captured.
+  If the account cannot be identified safely, history is isolated to that run
+  rather than risking skipped items after switching accounts.
+
+The source card shows the last successful import/checkpoint time, its feed scope,
+and whether full history was confirmed. For chronological API feeds it also links
+to the oldest reached item. This is based on saved-list order, **not** the post's
+publication date; saving an old post can put it at the top of the list.
+
+Use **Rescan saved history** before importing to clear this source's local
+checkpoints for the current Mission Control URL. It does not delete imported
+Triage items. This is also the recovery path for expired cursors, or when you want
+to refresh previously imported metadata/thumbnails instead of skipping known
+items. Rescanning is disabled while that source is importing.
+
+### Tabs and the shared side panel
+
+The browser side panel is intentionally shared across tabs, but each import belongs
+to its originating tab and source. Switching tabs or reopening the popup restores
+that tab's progress; updates from another source never overwrite its import card.
+Other running imports appear in a source-labeled notice with **View import tab**.
+Different sources can import concurrently. Only one tab may import a given source
+at a time, preventing conflicting writes to its local history.
+
+Closing or fully reloading the source tab marks the run interrupted and releases
+its source lock. Switching tabs and ordinary SPA navigation do not stop it.
+Changing the Mission Control URL during a run rejects further batches/checkpoint
+writes so history cannot be applied to a different destination.
+
+X recognizes both `/i/bookmarks` and the newer `/i/history` route (which contains
+Bookmarks and Likes), as well as profile Likes pages. **Import Saved Items**
+imports the open feed and scrolls automatically to load older items through X's
+own client, without hardcoded GraphQL endpoints or signed headers. Keep the X tab
+open; **Finish** stops early. Fetch and XHR observation starts at document load
+and buffers up to 20 recent saved-feed responses; visible tweets are also captured.
+Only an explicit end-of-feed response confirms completion. A stall or the
+200-step safety limit leaves history incomplete; rerun to continue, skipping
+already acknowledged tweets. Bookmarks and Likes use separate account-scoped history.
+
+After updating/reloading the extension, reload existing X tabs once so the
+document-start MAIN-world observer is installed before X loads its feed.
+Thumbnail refreshes count as skipped (already-existing) items, not new imports;
+they still acknowledge the batch so pagination can continue.
+
 See [`docs/STASHT-EXTENSION-REVERSE-ENGINEERING.md`](../../docs/STASHT-EXTENSION-REVERSE-ENGINEERING.md)
 for the research this was based on.
 

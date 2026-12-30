@@ -225,6 +225,7 @@ export interface PlanningFrictionInsights {
   snoozeExtensions: number;
   totalDaysDeferred: number;
   averageDaysPerPush: number;
+  dailySignals: Array<{ date: string; count: number }>;
   topTasks: PlanningFrictionTask[];
   topLists: PlanningFrictionCategory[];
   topTags: PlanningFrictionCategory[];
@@ -599,8 +600,11 @@ async function getPlanningFriction(
   let elapsedBlocks = 0;
   let overdueTransitions = 0;
   let snoozeExtensions = 0;
+  const signalsByDate = new Map<string, number>();
 
   for (const event of eventRows) {
+    const date = formatDateInLocalTimezone(new Date(parseStoredTimestamp(event.occurredAt)));
+    signalsByDate.set(date, (signalsByDate.get(date) ?? 0) + 1);
     const isDueDatePush = event.eventType === 'due_date_pushed';
     const previousDate = isDueDatePush ? event.previousValue?.slice(0, 10) : null;
     const nextDate = isDueDatePush ? event.newValue?.slice(0, 10) : null;
@@ -675,6 +679,13 @@ async function getPlanningFriction(
     averageDaysPerPush: pushesInPeriod > 0
       ? Math.round((totalDaysDeferred / pushesInPeriod) * 10) / 10
       : 0,
+    dailySignals: Array.from(
+      { length: daysBetween(start, end) + 1 },
+      (_, index) => {
+        const date = addCalendarDays(start, index);
+        return { date, count: signalsByDate.get(date) ?? 0 };
+      },
+    ),
     topTasks: [...perTask.values()]
       .sort((a, b) => (
         b.signalsInPeriod - a.signalsInPeriod

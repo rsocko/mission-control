@@ -72,3 +72,4 @@ Configure connectors, sync schedules, and preferences:
 - **Sync Schedule** — Set polling intervals per connector
 - **AI Configuration** — Model selection, provider settings
 - **Triage Sources** — Auto-sync toggle and intervals
+- **Timezone** — Shows the timezone currently used by the app. If none is saved, the server's default is used; choose the browser timezone or another timezone to save it. Changing it can move relative reminders and may be rejected if a reminder would become invalid or past.

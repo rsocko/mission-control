@@ -206,7 +206,7 @@ export const EFFORT_MEASURE_LABELS: Record<EffortMeasure, Record<number, string>
   tshirt: { 1: 'XS', 2: 'S', 3: 'M', 4: 'L', 5: 'XL' },
   simple: { 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' },
   label:  { 1: 'Trivial', 2: 'Easy', 3: 'Medium', 4: 'Hard', 5: 'Epic' },
-  time:   { 1: '<1hr', 2: 'Half-day', 3: 'Full-day', 4: 'Multi-day', 5: 'Week+' },
+  time:   { 1: '<15m', 2: '15m–2h', 3: '2h–1d', 4: '1–3d', 5: '1w+' },
 };
 
 /** Human names for each effort measure (for settings UI). */

@@ -16,6 +16,7 @@ import { toast } from '@/lib/toast';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { IconRenderer } from '@rsocko/icon-picker/renderer';
 import { formatTimeAgo } from '@/lib/utils/dashboard-helpers';
+import { getConnectorIconPath } from '@/lib/constants/colors';
 import type { InboundNotification, NotificationItem, NotificationAction } from '@/types';
 import type {
   NotificationRichContent,
@@ -290,6 +291,7 @@ interface NotificationPresentation {
 
 function NotificationIdentity({
   sourceIcon,
+  compactSourceIcon,
   subjectIcon,
   subjectIconUrl,
   sourceName,
@@ -298,6 +300,7 @@ function NotificationIdentity({
   size,
 }: {
   sourceIcon?: string;
+  compactSourceIcon?: string;
   subjectIcon?: string;
   subjectIconUrl?: string;
   sourceName: string;
@@ -325,7 +328,7 @@ function NotificationIdentity({
         />
         {sourceIcon && (
           <Image
-            src={sourceIcon}
+            src={compactSourceIcon ?? sourceIcon}
             alt=""
             width={badgeSize}
             height={badgeSize}
@@ -350,7 +353,7 @@ function NotificationIdentity({
         />
         {sourceIcon && (
           <Image
-            src={sourceIcon}
+            src={compactSourceIcon ?? sourceIcon}
             alt=""
             width={badgeSize}
             height={badgeSize}
@@ -673,6 +676,7 @@ export function NotificationCard({
   const CategoryIcon = CATEGORY_ICONS[notification.category] || CATEGORY_ICONS.system;
   const isUnread = isNotificationUnread(notification);
   const sourceIcon = NOTIFICATION_SOURCE_ICONS[notification.connectorType];
+  const compactSourceIcon = getConnectorIconPath(notification.connectorType, 14) ?? sourceIcon;
   const {
     presentation,
     sourceName,
@@ -783,6 +787,7 @@ export function NotificationCard({
         <div className="flex-shrink-0 mt-0.5">
           <NotificationIdentity
             sourceIcon={sourceIcon}
+            compactSourceIcon={compactSourceIcon}
             subjectIcon={subjectIcon}
             subjectIconUrl={subjectIconUrl}
             sourceName={sourceName}
@@ -1119,6 +1124,7 @@ export function NotificationDetail({
   const LevelIcon = LEVEL_ICONS[notification.level] || Info;
   const CategoryIcon = CATEGORY_ICONS[notification.category] || CATEGORY_ICONS.system;
   const sourceIcon = NOTIFICATION_SOURCE_ICONS[notification.connectorType];
+  const compactSourceIcon = getConnectorIconPath(notification.connectorType, 16) ?? sourceIcon;
   const {
     presentation,
     sourceName,
@@ -1191,6 +1197,7 @@ export function NotificationDetail({
         <div className="flex min-w-0 items-center gap-3">
           <NotificationIdentity
             sourceIcon={sourceIcon}
+            compactSourceIcon={compactSourceIcon}
             subjectIcon={subjectIcon}
             subjectIconUrl={subjectIconUrl}
             sourceName={sourceName}

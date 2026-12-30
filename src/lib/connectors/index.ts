@@ -95,6 +95,8 @@ export interface IConnector {
   fetchTasks(since?: Date, options?: FetchTaskOptions): AsyncGenerator<TaskItem[], void, unknown>;
   /** Explicit source tombstones observed during the current task fetch. */
   getDeletedTaskSourceIds?(): readonly string[];
+  /** Source records superseded by another action, observed during the current fetch. */
+  getSupersededTaskSourceIds?(): readonly { sourceId: string; supersededBy: string }[];
   /** Commit connector-owned task cursors after fetched tasks and tombstones are durable. */
   commitTaskFetch?(): Promise<void>;
   /** Keep selected source-list cursors uncommitted so their deltas replay next run. */

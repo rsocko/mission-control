@@ -31,6 +31,7 @@ const createSubtaskSchema = z.object({
   effort: z.number().int().min(1).max(5).nullable().optional(),
   expectedContextVersion: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   proposalId: z.string().uuid().optional(),
+  idempotencyKey: z.string().uuid().optional(),
 });
 
 const reorderSubtasksSchema = z.object({
@@ -320,6 +321,26 @@ export async function POST(
       }
     }
 
+    const idempotencyKey = parsedBody.data.idempotencyKey;
+    if (idempotencyKey) {
+      const existing = await ancillary.getTask(idempotencyKey);
+      if (existing) {
+        if (existing.parentId !== id) {
+          return NextResponse.json({ error: 'Subtask ID is already in use' }, { status: 409 });
+        }
+        return NextResponse.json({
+          subtask: existing,
+          editPolicy: resolveTaskEditPolicy({
+            sourceId: existing.sourceId,
+            connectorType: existing.connectorType,
+            connectorEnabled,
+            forceLocal,
+          }, capabilities),
+          duplicate: true,
+        });
+      }
+    }
+
     let expectedSnapshot: TaskSubtaskProposalSnapshot | null = null;
     if (proposalId && expectedContextVersion) {
       const previouslyAccepted = await ancillary.getTask(proposalId);
@@ -362,7 +383,7 @@ export async function POST(
       }
     }
 
-    const subtaskId = proposalId || randomUUID();
+    const subtaskId = proposalId || idempotencyKey || randomUUID();
     const now = new Date().toISOString();
     const task = buildSubtaskTask(parent, {
       id: subtaskId,
@@ -404,7 +425,16 @@ export async function POST(
         return NextResponse.json({ error: 'Subtask ID is already in use' }, { status: 409 });
       }
       if (outcome.kind === 'already-created') {
-        return NextResponse.json({ subtask: outcome.subtask, duplicate: true });
+        return NextResponse.json({
+          subtask: outcome.subtask,
+          editPolicy: resolveTaskEditPolicy({
+            sourceId: outcome.subtask.sourceId,
+            connectorType: outcome.subtask.connectorType,
+            connectorEnabled,
+            forceLocal,
+          }, capabilities),
+          duplicate: true,
+        });
       }
     }
 

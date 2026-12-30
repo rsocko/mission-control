@@ -162,6 +162,54 @@ describe('Home Assistant source transformers', () => {
     });
   });
 
+  it('distinguishes device firmware updates without adding redundant system context', () => {
+    const notifications = buildUpdateNotifications({
+      ...common,
+      states: [
+        {
+          entity_id: 'update.dig_quad_v3_firmware',
+          state: 'on',
+          attributes: { title: 'WLED', friendly_name: 'Dig Quad V3 Firmware', device_class: 'firmware' },
+        },
+        {
+          entity_id: 'update.magwled_firmware',
+          state: 'on',
+          attributes: { title: 'WLED', friendly_name: 'WLED', device_class: 'firmware' },
+        },
+        {
+          entity_id: 'update.home_assistant_operating_system_update',
+          state: 'on',
+          attributes: {
+            title: 'Home Assistant Operating System',
+            friendly_name: 'Home Assistant Operating System Update',
+            device_class: 'firmware',
+          },
+        },
+        {
+          entity_id: 'update.integration',
+          state: 'on',
+          attributes: { title: 'Integration', friendly_name: 'Different name' },
+        },
+        {
+          entity_id: 'update.router_firmware',
+          state: 'on',
+          attributes: { friendly_name: 'Router Firmware', device_class: 'firmware', in_progress: true },
+        },
+      ],
+      criticalEntityPatterns: [],
+      updatePush: 'daily_summary',
+      immediateCriticalUpdates: false,
+    });
+
+    expect(notifications.map(item => item.title)).toEqual([
+      'Update available: WLED · Dig Quad V3 Firmware',
+      'Update available: WLED · update.magwled_firmware',
+      'Update available: Home Assistant Operating System',
+      'Update available: Integration',
+      'Installing Router Firmware',
+    ]);
+  });
+
   it('maps config-entry failures and suppresses healthy or disabled entries', () => {
     const notifications = buildIntegrationHealthNotifications({
       ...common,

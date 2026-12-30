@@ -9,6 +9,7 @@ import type {
 import { resolvePersistedConnectorCapabilities } from '@/lib/connectors/resolved-capabilities';
 import { randomUUID } from 'crypto';
 import { syncLogger } from '@/lib/logger';
+import { SOURCE_RECURRENCE_PENDING } from '@/lib/recurrence/source-write-operation';
 
 import { syncEventBus } from './events';
 import { indexTasksForSearchBatch } from './search-indexer';
@@ -17,6 +18,7 @@ import { applyExplicitDeletions, detectDeletions } from './deletion-detector';
 import { archiveAndDeleteTask } from './deletion-recovery';
 import {
   getRecurringSeriesKey,
+  hasRecurrenceEvidence,
   isMissionControlOwnedRecurrence,
 } from './recurring-task-reconciliation';
 import {
@@ -250,6 +252,7 @@ export async function upsertTasks(
   // ─── PRE-FETCH: Load all existing tasks for this connector in one query ───
   const snapshot = await pullPersistence.loadSnapshot(connectorId, {
     includeLinkedSources: connector.type === 'github-issues' && Boolean(identityRuntime),
+    includeDocumentIntelligenceLinkedSources: connector.type === 'document-intelligence',
   });
   const existingTaskRows = snapshot.tasks;
 
@@ -259,7 +262,7 @@ export async function upsertTasks(
     existingBySourceId.set(row.sourceId, row);
     existingById.set(row.id, row);
   }
-  const githubLinkedSourceRows = snapshot.linkedSources;
+  const githubLinkedSourceRows = connector.type === 'github-issues' ? snapshot.linkedSources : [];
   const githubLinkedSourceBySourceId = new Map(
     githubLinkedSourceRows.map((row) => [row.sourceId, row]),
   );
@@ -630,6 +633,7 @@ export async function upsertTasks(
             existing.syncStatus === 'pending_push'
             || existing.syncStatus === 'push_error'
             || existing.syncStatus === 'pushing'
+            || existing.syncStatus === SOURCE_RECURRENCE_PENDING
           ) {
             // The task has unpushed local edits, an active push, or a failed push attempt.
             // Only allow the remote to overwrite when it's a terminal status
@@ -645,7 +649,12 @@ export async function upsertTasks(
               existingBySourceId.set(remoteTask.sourceId, refreshed);
               existingById.set(existing.id, refreshed);
             }
-            if (forceTerminalSync && existing.syncStatus !== 'pushing') {
+            if (existing.syncStatus === SOURCE_RECURRENCE_PENDING && remoteTask.sourceListId) {
+              deferredSourceListIds.add(remoteTask.sourceListId);
+            }
+            if (forceTerminalSync
+              && existing.syncStatus !== 'pushing'
+              && existing.syncStatus !== SOURCE_RECURRENCE_PENDING) {
               pendingUpdates.push({ existing, remoteTask });
               audit.push({ action: 'conflict_resolved', taskTitle: remoteTask.title, taskSourceId: remoteTask.sourceId, taskId: existing.id, reason: 'Remote terminal status — forced sync (local pending edits cleared)' });
             } else {
@@ -658,7 +667,24 @@ export async function upsertTasks(
             // status changes (e.g. an issue closed on GitHub) from being applied.
             const baseline = existing.lastSyncedAt || existing.updatedAt;
             const remoteNewer = remoteTask.updatedAt > baseline;
+            // To Do advances the original task during completion, before our
+            // write-through records lastSyncedAt. A later occurrence is still
+            // authoritative even when that timestamp falls inside the push.
+            const recurringOccurrenceAdvanced = existing.connectorType === 'microsoft-todo'
+              && remoteTask.connectorType === 'microsoft-todo'
+              && existing.status === 'done'
+              && remoteTask.status === 'todo'
+              && !existing.isChecklistItem
+              && !remoteTask.isChecklistItem
+              && hasRecurrenceEvidence(remoteTask)
+              && !isMissionControlOwnedRecurrence(remoteTask.metadata)
+              && !!existing.dueDate
+              && !!remoteTask.dueDate
+              && remoteTask.dueDate > existing.dueDate;
             const existingMetadata = parseTaskMetadata(existing.metadata);
+            const needsGraphRevisionHydration = existing.connectorType === 'microsoft-todo'
+              && typeof existingMetadata.graphLastModifiedDateTime !== 'string'
+              && typeof remoteTask.metadata?.graphLastModifiedDateTime === 'string';
             const needsRemoteHydration = existing.connectorType === 'microsoft-todo'
               && Object.keys(existingMetadata).length === 0
               && !!remoteTask.metadata
@@ -681,7 +707,9 @@ export async function upsertTasks(
             if (
               remoteNewer
               || forceTerminalSync
+              || recurringOccurrenceAdvanced
               || needsRemoteHydration
+              || needsGraphRevisionHydration
               || needsLinkedResourceHydration
               || needsDocumentDateHydration
               || needsGitHubCanonicalHydration
@@ -959,6 +987,82 @@ export async function upsertTasks(
     throw error;
   }
 
+  const superseded = connector.getSupersededTaskSourceIds?.() ?? [];
+  const supersededLinkedSources = new Map(
+    snapshot.linkedSources.map((linked) => [linked.sourceId, linked]),
+  );
+  const blockedSupersededSources: string[] = [];
+  for (const { sourceId, supersededBy } of superseded) {
+    const linked = supersededLinkedSources.get(sourceId);
+    if (linked) {
+      audit.push({
+        action: 'protected',
+        taskId: linked.taskId,
+        taskTitle: 'Superseded OWL linked source',
+        taskSourceId: sourceId,
+        reason: 'Superseded OWL action is a secondary source; manual reconciliation is required',
+      });
+      blockedSupersededSources.push(sourceId);
+      continue;
+    }
+
+    const existing = existingBySourceId.get(sourceId);
+    if (!existing) continue;
+    if (existing.syncStatus === 'pushing' || existing.syncStatus === SOURCE_RECURRENCE_PENDING) {
+      blockedSupersededSources.push(sourceId);
+      continue;
+    }
+    const metadata = parseTaskMetadata(existing.metadata);
+    const hasPendingEdits = ['pending_push', 'push_error', 'push_failed', 'conflict'].includes(existing.syncStatus);
+    const conflict = metadata.owlSupersessionConflict ?? (hasPendingEdits ? {
+      status: existing.status,
+      statusReason: existing.statusReason,
+      syncStatus: existing.syncStatus,
+      updatedAt: existing.updatedAt,
+    } : undefined);
+    const updatedMetadata = {
+      ...metadata,
+      owlSupersededByActionId: supersededBy,
+      sourceActions: [],
+      ...(conflict ? { owlSupersessionConflict: conflict } : {}),
+    };
+    if (
+      existing.status === 'cancelled'
+      && metadata.owlSupersededByActionId === supersededBy
+      && Array.isArray(metadata.sourceActions)
+      && metadata.sourceActions.length === 0
+      && (!hasPendingEdits || existing.syncStatus === 'conflict')
+    ) continue;
+    const applied = await pullPersistence.applyRemoteUpdate({
+      taskId: existing.id,
+      expectedSyncStatus: existing.syncStatus,
+      expectedUpdatedAt: existing.updatedAt,
+      values: {
+        status: 'cancelled',
+        statusReason: existing.statusReason || 'duplicate',
+        syncStatus: hasPendingEdits ? 'conflict' : existing.syncStatus,
+        metadata: updatedMetadata,
+        updatedAt: now,
+      },
+    });
+    if (!applied) {
+      blockedSupersededSources.push(sourceId);
+      continue;
+    }
+    const indexed = { ...existing, status: 'cancelled', updatedAt: now };
+    await indexTasksForSearchBatch([indexed]);
+    updated++;
+    audit.push({
+      action: hasPendingEdits ? 'protected' : 'conflict_resolved',
+      taskId: existing.id,
+      taskTitle: existing.title,
+      taskSourceId: sourceId,
+      reason: hasPendingEdits
+        ? 'Superseded OWL action cancelled; pending local edits retained as a conflict'
+        : 'Superseded OWL action cancelled',
+    });
+  }
+
   // ─── DELETION DETECTION ─────────────────────────────────────────
   const explicitDeletedSourceIds = new Set(connector.getDeletedTaskSourceIds?.() ?? []);
   if (explicitDeletedSourceIds.size > 0) {
@@ -980,6 +1084,12 @@ export async function upsertTasks(
     );
     removed += explicitDeletionResult.removed;
     localOnlyProtected += explicitDeletionResult.protected;
+  }
+
+  if (blockedSupersededSources.length > 0) {
+    throw new Error(
+      `${blockedSupersededSources.length} superseded OWL action(s) require manual or concurrent-write reconciliation`,
+    );
   }
 
   // Only run deletion detection during full syncs. During incremental syncs,
@@ -1370,10 +1480,13 @@ async function applyRemoteUpdate(
       latestTask.syncStatus === 'pending_push'
       || latestTask.syncStatus === 'push_error'
       || latestTask.syncStatus === 'pushing'
+      || latestTask.syncStatus === SOURCE_RECURRENCE_PENDING
     );
     if (
       hasPendingLocalMutation
-      && (!terminalStatusDiffers || latestTask.syncStatus === 'pushing')
+      && (!terminalStatusDiffers
+        || latestTask.syncStatus === 'pushing'
+        || latestTask.syncStatus === SOURCE_RECURRENCE_PENDING)
     ) {
       syncLogger.info({
         taskId: latestTask.id,
@@ -1384,7 +1497,7 @@ async function applyRemoteUpdate(
         task: null,
         conflictCount: 1,
         retryCount: attempt - 1,
-        deferred: false,
+        deferred: latestTask.syncStatus === SOURCE_RECURRENCE_PENDING,
         unchanged: false,
       };
     }

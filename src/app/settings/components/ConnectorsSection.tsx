@@ -35,6 +35,7 @@ import {
 import { useConnectorHealth } from './useConnectorHealth';
 import { SyncHealthBanner } from './SyncHealthBanner';
 import { LabelHealthPanel } from './LabelHealthPanel';
+import { OwlActionTypesSettings } from './OwlActionTypesSettings';
 import { isMicroStatusSyncEnabled } from '@/lib/micro-status';
 import { getConnectorNameUpdate } from '@/lib/connectors/display-name';
 import {
@@ -2646,6 +2647,12 @@ function DefaultConnectorEditPanel({
           {/* GitHub Label Health */}
           {showAdvanced && isGitHubConnector && connector.enabled && (
             <LabelHealthPanel connectorId={connector.id} />
+          )}
+
+          {isDiConnector && (
+            <div className={showAdvanced ? '' : 'hidden'} aria-hidden={!showAdvanced}>
+              <OwlActionTypesSettings />
+            </div>
           )}
 
           {/* OWL module health */}

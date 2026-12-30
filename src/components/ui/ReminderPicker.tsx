@@ -116,21 +116,25 @@ export function ReminderPicker({
 }: ReminderPickerProps) {
   const [open, setOpen] = useState(false);
   const [showCustom, setShowCustom] = useState(false);
+  const [relativeDraftRule, setRelativeDraftRule] = useState<ReminderRelativeRule | null>(null);
   const [customTime, setCustomTime] = useState('09:00');
+  const [customDate, setCustomDate] = useState<Date | undefined>();
   const [relativeDueTime, setRelativeDueTime] = useState(
     dueTime ?? DEFAULT_RELATIVE_DUE_TIME,
   );
   const [saveError, setSaveError] = useState<string | null>(null);
-  const timeInputRef = useRef<HTMLInputElement>(null);
   const relativeTimeInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (disabled) setOpen(false);
   }, [disabled]);
 
-  // Reset custom picker when popover closes
+  // Reset the editor when the popover closes.
   useEffect(() => {
-    if (!open) setShowCustom(false);
+    if (!open) {
+      setShowCustom(false);
+      setRelativeDraftRule(null);
+    }
   }, [open]);
 
   useEffect(() => {
@@ -140,7 +144,6 @@ export function ReminderPicker({
   const laterToday = getLaterToday();
   const tomorrow = getTomorrow9am();
   const nextWeek = getNextWeekMonday9am();
-
   const isPast = value ? new Date(value) < new Date() : false;
   const hasReminder = !!value && !isPast;
   const hasConfiguredReminder = hasReminder || !!relativeRule;
@@ -167,16 +170,28 @@ export function ReminderPicker({
     void save({ reminderAt: d.toISOString() });
   }, [save]);
 
-  const handleCustomSelect = useCallback((day: Date | undefined) => {
-    if (!day) return;
-    const [h, m] = customTime.split(':').map(Number);
-    day.setHours(h, m, 0, 0);
-    // Don't allow past reminders
-    if (day <= new Date()) {
-      day.setHours(new Date().getHours() + 1, 0, 0, 0);
+  const handleCustomSave = useCallback(() => {
+    if (!customDate) {
+      setSaveError('Choose a date for the reminder.');
+      return;
     }
-    void save({ reminderAt: day.toISOString() });
-  }, [customTime, save]);
+    if (!/^\d{2}:\d{2}$/.test(customTime)) {
+      setSaveError('Choose a time for the reminder.');
+      return;
+    }
+    const [hours, minutes] = customTime.split(':').map(Number);
+    const selected = new Date(customDate);
+    selected.setHours(hours, minutes, 0, 0);
+    if (hours > 23 || minutes > 59 || selected.getHours() !== hours || selected.getMinutes() !== minutes) {
+      setSaveError('Choose a valid local time for the reminder.');
+      return;
+    }
+    if (selected <= new Date()) {
+      setSaveError('Choose a reminder date and time in the future.');
+      return;
+    }
+    void save({ reminderAt: selected.toISOString() });
+  }, [customDate, customTime, save]);
 
   const handleClear = useCallback(() => {
     void save({
@@ -220,6 +235,10 @@ export function ReminderPicker({
     }
     void save({ reminderRelative: rule, reminderDueTime: relativeDueTime });
   }, [dueDate, relativeDueTime, save, timezone]);
+
+  const relativePreview = dueDate && relativeDraftRule && relativeDueTime
+    ? computeRelativeReminderAt({ dueDate, dueTime: relativeDueTime, timezone, rule: relativeDraftRule })
+    : null;
 
   return (
     <Popover.Root open={open} onOpenChange={(next) => { if (!disabled) setOpen(next); }}>
@@ -283,13 +302,13 @@ export function ReminderPicker({
           sideOffset={6}
           align="start"
           className={cn(
-            'z-[100] rounded-[var(--radius-lg)] border border-[var(--border-subtle)]',
+            'z-[100] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-[var(--radius-lg)] border border-[var(--border-subtle)]',
             'bg-[var(--surface-1)] shadow-2xl',
             'animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
-            showCustom ? 'w-auto' : 'w-56',
+            showCustom ? 'w-auto' : 'w-72 max-w-[calc(100vw-2rem)]',
           )}
         >
-          {!showCustom ? (
+          {!showCustom && !relativeDraftRule ? (
             <div className="py-1">
               <div className="px-3 py-1.5 text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">
                 Remind me
@@ -329,73 +348,53 @@ export function ReminderPicker({
                 <span className="text-xs text-[var(--text-muted)]">{formatPresetTime(nextWeek)}</span>
               </button>
 
-              {dueDate && (
-                <>
-                  <div className="border-t border-[var(--border-subtle)] my-1" />
-                  <div className="px-3 pb-1 pt-1.5 text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">
-                    Relative to due date
-                  </div>
-                  <label className="flex items-center gap-2 px-3 py-1.5 text-xs text-[var(--text-secondary)]">
-                    <Clock size={13} className="text-purple-400/70" aria-hidden="true" />
-                    <span>Due time</span>
-                    <input
-                      ref={relativeTimeInputRef}
-                      type="time"
-                      value={relativeDueTime}
-                      onChange={(event) => {
-                        setRelativeDueTime(event.target.value);
-                        setSaveError(null);
-                      }}
-                      disabled={saving}
-                      aria-label="Task due time for relative reminder"
-                      className="ml-auto w-24 rounded border border-[var(--border-strong)] bg-transparent px-1.5 py-1 text-xs text-[var(--text-secondary)] outline-none focus-visible:ring-2 focus-visible:ring-purple-400/60"
-                    />
-                  </label>
-                  {(Object.entries(REMINDER_RELATIVE_RULES) as Array<
-                    [ReminderRelativeRule, (typeof REMINDER_RELATIVE_RULES)[ReminderRelativeRule]]
-                  >).map(([rule, config]) => {
-                    const computed = relativeDueTime
-                      ? computeRelativeReminderAt({ dueDate, dueTime: relativeDueTime, timezone, rule })
-                      : null;
-                    const computedAt = computed?.success ? computed.reminderAt : null;
-                    const unavailable = relativeDueTime !== ''
-                      && (!computedAt || new Date(computedAt) <= new Date());
-                    return (
-                      <button
-                        key={rule}
-                        type="button"
-                        onClick={() => handleRelative(rule)}
-                        disabled={saving || unavailable}
-                        aria-pressed={relativeRule === rule}
-                        className={cn(
-                          'flex w-full items-center gap-2.5 px-3 py-2 text-sm transition-colors',
-                          relativeRule === rule
-                            ? 'bg-purple-500/10 text-purple-300'
-                            : 'text-[var(--text-secondary)] hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)]',
-                          unavailable && 'cursor-not-allowed opacity-45',
-                        )}
-                      >
-                        <Bell size={14} className="shrink-0 text-purple-400/70" />
-                        <span className="flex-1 text-left">{config.label}</span>
-                        <span className="text-xs text-[var(--text-muted)]">
-                          {computedAt ? formatReminderDisplay(computedAt) : 'Set time'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </>
-              )}
-
-              <div className="border-t border-[var(--border-subtle)] my-1" />
-
               <button
-                onClick={() => setShowCustom(true)}
+                onClick={() => {
+                  const existing = value && !isPast ? new Date(value) : undefined;
+                  setCustomDate(existing);
+                  setCustomTime(existing ? format(existing, 'HH:mm') : '09:00');
+                  setSaveError(null);
+                  setShowCustom(true);
+                }}
                 disabled={saving}
                 className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-2)] transition-colors"
               >
                 <Calendar size={14} className="text-[var(--text-muted)] shrink-0" />
                 <span className="flex-1 text-left">Pick a date &amp; time</span>
               </button>
+
+              {dueDate && (
+                <>
+                  <div className="border-t border-[var(--border-subtle)] my-1" />
+                  <div className="px-3 pb-1 pt-1.5 text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">
+                    Before due date
+                  </div>
+                  {(Object.entries(REMINDER_RELATIVE_RULES) as Array<
+                    [ReminderRelativeRule, (typeof REMINDER_RELATIVE_RULES)[ReminderRelativeRule]]
+                  >).map(([rule, config]) => (
+                      <button
+                        key={rule}
+                        type="button"
+                        onClick={() => {
+                          setRelativeDueTime(dueTime ?? DEFAULT_RELATIVE_DUE_TIME);
+                          setSaveError(null);
+                          setRelativeDraftRule(rule);
+                        }}
+                        disabled={saving}
+                        aria-pressed={relativeRule === rule}
+                        className={cn(
+                          'flex w-full items-center gap-2.5 px-3 py-2 text-sm transition-colors',
+                          relativeRule === rule
+                            ? 'bg-purple-500/10 text-purple-300'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)]',
+                        )}
+                      >
+                        <Bell size={14} className="shrink-0 text-purple-400/70" />
+                        <span className="flex-1 text-left">{config.label}</span>
+                      </button>
+                  ))}
+                </>
+              )}
 
               {hasConfiguredReminder && (
                 <>
@@ -542,13 +541,17 @@ export function ReminderPicker({
                 </div>
               )}
             </div>
-          ) : (
+          ) : showCustom ? (
             <div>
               <DayPicker
                 mode="single"
-                onSelect={handleCustomSelect}
-                defaultMonth={new Date()}
-                disabled={{ before: new Date() }}
+                selected={customDate}
+                onSelect={(day) => {
+                  setCustomDate(day);
+                  setSaveError(null);
+                }}
+                defaultMonth={customDate ?? new Date()}
+                disabled={saving ? true : { before: new Date(new Date().setHours(0, 0, 0, 0)) }}
                 showOutsideDays
                 classNames={calendarClassNames}
               />
@@ -556,6 +559,7 @@ export function ReminderPicker({
                 <button
                   type="button"
                   onClick={() => setShowCustom(false)}
+                  disabled={saving}
                   className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
                 >
                   ← Back
@@ -563,14 +567,87 @@ export function ReminderPicker({
                 <div className="flex items-center gap-1.5">
                   <Clock size={12} className="text-[var(--text-muted)]" />
                   <input
-                    ref={timeInputRef}
                     type="time"
                     value={customTime}
-                    onChange={(e) => setCustomTime(e.target.value)}
+                    onChange={(e) => {
+                      setCustomTime(e.target.value);
+                      setSaveError(null);
+                    }}
+                    disabled={saving}
+                    aria-label="Reminder time"
                     className="text-xs bg-transparent border border-[var(--border-strong)] rounded px-1.5 py-0.5 text-[var(--text-secondary)] outline-none w-20"
                   />
                 </div>
               </div>
+              {saveError && (
+                <p role="alert" className="border-t border-[var(--border-subtle)] px-3 py-2 text-xs leading-relaxed text-red-400">
+                  {saveError}
+                </p>
+              )}
+              <div className="border-t border-[var(--border-subtle)] px-3 py-2">
+                <button
+                  type="button"
+                  onClick={handleCustomSave}
+                  disabled={saving}
+                  className="w-full rounded-md bg-purple-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-purple-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 disabled:cursor-wait disabled:opacity-60"
+                >
+                  {saving ? 'Saving reminder…' : 'Set reminder'}
+                </button>
+              </div>
+            </div>
+          ) : relativeDraftRule && (
+            <div className="p-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setRelativeDraftRule(null);
+                  setSaveError(null);
+                }}
+                disabled={saving}
+                className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+              >
+                ← Back
+              </button>
+              <div className="mt-3 text-sm font-semibold text-[var(--text-primary)]">
+                {REMINDER_RELATIVE_RULES[relativeDraftRule].label} due
+              </div>
+              <div className="mt-1 text-xs text-[var(--text-muted)]">Due {dueDate?.slice(0, 10)}</div>
+              <label className="mt-3 flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                <span title={`Time used for this reminder, in ${timezone}`}>Due time</span>
+                <input
+                  ref={relativeTimeInputRef}
+                  type="time"
+                  value={relativeDueTime}
+                  onChange={(event) => {
+                    setRelativeDueTime(event.target.value);
+                    setSaveError(null);
+                  }}
+                  disabled={saving}
+                  aria-label="Task due time for relative reminder"
+                  className="ml-auto w-28 rounded border border-[var(--border-strong)] bg-transparent px-1.5 py-1 text-xs text-[var(--text-secondary)] outline-none focus-visible:ring-2 focus-visible:ring-purple-400/60"
+                />
+              </label>
+              <div className="mt-1 text-xs text-[var(--text-muted)]">{timezone}</div>
+              {relativePreview?.success && (
+                <p className="mt-3 text-xs text-[var(--text-secondary)]" aria-live="polite">
+                  Reminder: {formatReminderDisplay(relativePreview.reminderAt)}
+                  {new Date(relativePreview.reminderAt) <= new Date() ? ' (past)' : ''}
+                  {timezone !== Intl.DateTimeFormat().resolvedOptions().timeZone
+                    ? ` (${Intl.DateTimeFormat().resolvedOptions().timeZone})`
+                    : ''}
+                </p>
+              )}
+              {saveError && (
+                <p role="alert" className="mt-3 text-xs leading-relaxed text-red-400">{saveError}</p>
+              )}
+              <button
+                type="button"
+                onClick={() => handleRelative(relativeDraftRule)}
+                disabled={saving}
+                className="mt-3 w-full rounded-md bg-purple-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-purple-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 disabled:cursor-wait disabled:opacity-60"
+              >
+                {saving ? 'Saving reminder…' : 'Set reminder'}
+              </button>
             </div>
           )}
         </Popover.Content>

@@ -15,6 +15,10 @@ import { getLocalToday } from '@/lib/utils/client-date';
 import { RECENTLY_DUE_SUGGESTION, REPLANNING_SUGGESTION, type SuggestionGroups, type SuggestionTask } from './types';
 import { TaskBlockedBadge, TaskStatusIndicator } from '@/components/task-list/TaskStatusIndicator';
 import { NEXT_7_DAYS_LABEL } from '@/lib/tasks/due-window';
+import { resolveSuggestionGroupColors } from './suggestion-group-colors';
+import { AttentionIndicators } from './AttentionIndicators';
+import { AttentionControls, AttentionSnoozeControl, selectAttentionTasks, type AttentionFilter, type AttentionSort } from './AttentionControls';
+import { Tooltip } from '@/components/ui/Tooltip';
 
 interface MobileSuggestionsProps {
   suggestions: SuggestionGroups;
@@ -35,16 +39,18 @@ interface GroupConfig {
   defaultSortDirection?: 'asc' | 'desc';
   description?: string;
   learnMoreHref?: string;
+  attentionLegend?: boolean;
 }
 
 const GROUPS: GroupConfig[] = [
   {
-    key: 'planningSignals',
+    key: 'needsAttention',
     title: REPLANNING_SUGGESTION.title,
     icon: <RotateCcw size={16} />,
-    color: 'rose',
+    color: 'orange',
     description: REPLANNING_SUGGESTION.description,
     learnMoreHref: REPLANNING_SUGGESTION.insightsHref,
+    attentionLegend: true,
   },
   { key: 'planningNext', title: 'Planned for Next', icon: <TimerReset size={16} />, color: 'emerald' },
   { key: 'yesterday', title: "Yesterday's Incomplete", icon: <History size={16} />, color: 'amber' },
@@ -54,7 +60,6 @@ const GROUPS: GroupConfig[] = [
     icon: <CalendarClock size={16} />,
     color: 'amber',
     sortable: true,
-    description: RECENTLY_DUE_SUGGESTION.description,
   },
   {
     key: 'overdue',
@@ -68,8 +73,6 @@ const GROUPS: GroupConfig[] = [
   { key: 'dueThisWeek', title: NEXT_7_DAYS_LABEL, icon: <Calendar size={16} />, color: 'cyan', sortable: true },
   { key: 'highPriority', title: 'High Priority', icon: <Flame size={16} />, color: 'orange' },
   { key: 'recentlyAdded', title: 'Recently Added', icon: <Plus size={16} />, color: 'emerald' },
-  { key: 'carriedForward', title: 'Carried Forward', icon: <RotateCcw size={16} />, color: 'rose' },
-  { key: 'repeatedlyRescheduled', title: 'Repeatedly Rescheduled', icon: <CalendarClock size={16} />, color: 'amber' },
 ];
 
 const COLOR_STYLES: Record<string, { header: string; border: string; bg: string }> = {
@@ -81,6 +84,7 @@ const COLOR_STYLES: Record<string, { header: string; border: string; bg: string 
   purple: { header: 'text-purple-400', border: 'border-purple-800/40', bg: 'bg-purple-900/20' },
   emerald: { header: 'text-emerald-400', border: 'border-emerald-800/40', bg: 'bg-emerald-900/20' },
   rose: { header: 'text-rose-400', border: 'border-rose-800/40', bg: 'bg-rose-900/20' },
+  neutral: { header: 'text-[var(--text-secondary)]', border: 'border-[var(--border)]', bg: 'bg-[var(--surface-2)]' },
 };
 
 const PAGE_SIZE = 5;
@@ -103,14 +107,20 @@ export function MobileSuggestions({
   const [expandedGroup, setExpandedGroup] = useState<keyof SuggestionGroups | null>(null);
   const prefersReducedMotion = useReducedMotion();
 
-  const totalSuggestions = GROUPS.reduce((sum, group) => sum + suggestions[group.key].length, 0);
+  const totalSuggestions = GROUPS.reduce((sum, group) => sum + (
+    group.key === 'needsAttention'
+      ? suggestions[group.key].filter(task => !task.attentionSnooze).length
+      : suggestions[group.key].length
+  ), 0);
+  const hasGroups = GROUPS.some(group => suggestions[group.key].length > 0);
   const hasSuggestedTasks = suggestions.aiRecommended.length > 0;
+  const groupColors = resolveSuggestionGroupColors(GROUPS, suggestions);
 
   const handleGroupToggle = useCallback((key: keyof SuggestionGroups) => {
     setExpandedGroup((prev) => (prev === key ? null : key));
   }, []);
 
-  if (totalSuggestions === 0 && !hasSuggestedTasks) return null;
+  if (!hasGroups && !hasSuggestedTasks) return null;
 
   return (
     <div className="md:hidden mt-4">
@@ -124,7 +134,7 @@ export function MobileSuggestions({
         className="mx-4 mb-4"
       />
 
-      {totalSuggestions > 0 && (
+      {hasGroups && (
         <div className="border-t border-[var(--border)]">
           <button
             onClick={() => setSectionExpanded(!sectionExpanded)}
@@ -161,6 +171,7 @@ export function MobileSuggestions({
                     defaultSortDirection,
                     description,
                     learnMoreHref,
+                    attentionLegend,
                   }) => {
                     const tasks = suggestions[key] ?? [];
                     if (tasks.length === 0) return null;
@@ -170,12 +181,13 @@ export function MobileSuggestions({
                         groupKey={key}
                         title={title}
                         icon={icon}
-                        color={color}
+                        color={groupColors[key] ?? color}
                         tasks={tasks}
                         sortable={sortable}
                         defaultSortDirection={defaultSortDirection}
                         description={description}
                         learnMoreHref={learnMoreHref}
+                        attentionLegend={attentionLegend}
                         expanded={expandedGroup === key}
                         onToggle={handleGroupToggle}
                         onAdd={onAddToDay}
@@ -203,6 +215,7 @@ function MobileSuggestionAccordion({
   defaultSortDirection = 'asc',
   description,
   learnMoreHref,
+  attentionLegend,
   expanded,
   onToggle,
   onAdd,
@@ -217,6 +230,7 @@ function MobileSuggestionAccordion({
   defaultSortDirection?: 'asc' | 'desc';
   description?: string;
   learnMoreHref?: string;
+  attentionLegend?: boolean;
   expanded: boolean;
   onToggle: (key: keyof SuggestionGroups) => void;
   onAdd: (taskId: string) => void;
@@ -225,9 +239,12 @@ function MobileSuggestionAccordion({
   const containerRef = useRef<HTMLDivElement>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>(defaultSortDirection);
+  const [attentionFilter, setAttentionFilter] = useState<AttentionFilter>('all');
+  const [attentionSort, setAttentionSort] = useState<AttentionSort>('signals');
   const styles = COLOR_STYLES[color] || COLOR_STYLES.blue;
 
   const sortedTasks = useMemo(() => {
+    if (attentionLegend) return selectAttentionTasks(tasks, attentionFilter, attentionSort);
     if (!sortable) return tasks;
     return [...tasks].sort((a, b) => {
       if (!a.dueDate && !b.dueDate) return 0;
@@ -236,9 +253,10 @@ function MobileSuggestionAccordion({
       const cmp = a.dueDate.localeCompare(b.dueDate);
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [tasks, sortable, sortDir]);
+  }, [tasks, sortable, sortDir, attentionLegend, attentionFilter, attentionSort]);
 
   const totalPages = Math.ceil(sortedTasks.length / PAGE_SIZE);
+  const displayedCount = attentionLegend ? tasks.filter(task => !task.attentionSnooze).length : tasks.length;
   const clampedPage = Math.min(pageIndex, Math.max(0, totalPages - 1));
   const visibleTasks = sortedTasks.slice(clampedPage * PAGE_SIZE, (clampedPage + 1) * PAGE_SIZE);
 
@@ -269,11 +287,11 @@ function MobileSuggestionAccordion({
         onClick={handleToggle}
         className={`w-full flex items-center gap-3 px-4 py-3 min-h-[48px] ${styles.bg} active:brightness-110 transition-[filter]`}
         aria-expanded={expanded}
-        aria-label={`${title} (${tasks.length})`}
+        aria-label={`${title} (${displayedCount})`}
       >
         <span className={styles.header}>{icon}</span>
         <span className={`text-sm font-semibold ${styles.header} flex-1 text-left uppercase`}>{title}</span>
-        <span className={`text-sm font-mono ${styles.header}`}>{tasks.length}</span>
+        <span className={`text-sm font-mono ${styles.header}`}>{displayedCount}</span>
         <motion.span
           animate={{ rotate: expanded ? 90 : 0 }}
           transition={{ duration: 0.15 }}
@@ -293,16 +311,22 @@ function MobileSuggestionAccordion({
             transition={{ duration: 0.2, ease: [0.25, 0.1, 0.25, 1] }}
             className="overflow-hidden"
           >
-            {description && (
+            {attentionLegend && (
+              <AttentionControls
+                tasks={tasks}
+                filter={attentionFilter}
+                onFilterChange={value => { setAttentionFilter(value); setPageIndex(0); }}
+                onSortChange={value => { setAttentionSort(value); setPageIndex(0); }}
+                insightsHref={learnMoreHref}
+              />
+            )}
+            {description && !attentionLegend && (
               <div className="border-b border-[var(--border-subtle)] px-4 py-3 text-xs leading-relaxed text-[var(--text-muted)]">
                 {description}
                 {learnMoreHref && (
-                  <>
-                    {' '}
-                    <a className="font-medium text-[var(--accent-400)] underline-offset-2 active:underline" href={learnMoreHref}>
-                      View planning friction insights
-                    </a>
-                  </>
+                  <a className="ml-2 inline-block font-medium text-[var(--accent-400)] underline-offset-2 active:underline" href={learnMoreHref} aria-label="View planning friction insights">
+                    Insights
+                  </a>
                 )}
               </div>
             )}
@@ -326,28 +350,34 @@ function MobileSuggestionAccordion({
             <div className="divide-y divide-[var(--border-subtle)]">
               {visibleTasks.map((task) => (
                 <div key={task.id} className="flex items-center min-h-[52px]">
-                  <button
-                    type="button"
-                    className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left"
-                    onClick={() => onSelect(task.id)}
-                  >
-                    <TaskStatusIndicator status={task.status} microStatus={task.microStatus} />
-                    <ConnectorIcon type={task.connectorType} size={14} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm text-[var(--text-primary)] truncate">{task.title}</span>
-                      {task.dueDate && (
-                        <span className={`block text-xs mt-0.5 ${task.dueDate < getLocalToday() ? 'text-red-400' : 'text-[var(--text-muted)]'}`}>
-                          {formatDueDate(task.dueDate)}
+                  <Tooltip content={task.title} placement="left" className="[overflow-wrap:anywhere]">
+                    <button
+                      type="button"
+                      className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left"
+                      onClick={() => onSelect(task.id)}
+                    >
+                      <TaskStatusIndicator status={task.status} microStatus={task.microStatus} />
+                      <ConnectorIcon type={task.connectorType} size={14} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm text-[var(--text-primary)] truncate">{task.title}</span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                          {task.dueDate && (
+                            <span className={`whitespace-nowrap text-xs ${task.dueDate < getLocalToday() ? 'text-red-400' : 'text-[var(--text-muted)]'}`}>
+                              {formatDueDate(task.dueDate)}
+                            </span>
+                          )}
+                          <TaskBlockedBadge status={task.status} microStatus={task.microStatus} />
+                          {task.attentionIndicators && <AttentionIndicators indicators={task.attentionIndicators} />}
                         </span>
-                      )}
-                      <TaskBlockedBadge status={task.status} microStatus={task.microStatus} className="mt-1" />
-                      {(task.pushCount ?? 0) >= 2 && (
-                        <span className="mt-0.5 block text-xs text-amber-400">
-                          Rescheduled {task.pushCount ?? 0} times
-                        </span>
-                      )}
-                    </span>
-                  </button>
+                        {!task.attentionReasons && (task.pushCount ?? 0) >= 2 && (
+                          <span className="mt-0.5 block text-xs text-amber-400">
+                            Rescheduled {task.pushCount ?? 0} times
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </Tooltip>
+                  {attentionLegend && <AttentionSnoozeControl task={task} />}
                   <button
                     type="button"
                     onClick={() => onAdd(task.id)}
@@ -358,6 +388,7 @@ function MobileSuggestionAccordion({
                   </button>
                 </div>
               ))}
+              {sortedTasks.length === 0 && <p className="px-4 py-4 text-sm text-[var(--text-secondary)]">No matching suggestions.</p>}
             </div>
 
             {/* Pagination */}

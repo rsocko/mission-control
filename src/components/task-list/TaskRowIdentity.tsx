@@ -7,7 +7,7 @@ import { SubtaskPill } from '@/components/ui/SubtaskPill';
 import { MICRO_STATUS_CONFIG } from '@/types';
 import type { MicroStatus } from '@/types';
 import { CONNECTOR_ICONS } from '@/types/dashboard';
-import { getConnectorLabel } from '@/lib/constants/colors';
+import { getConnectorIconPath, getConnectorLabel } from '@/lib/constants/colors';
 import { canonicalTaskSourceType } from '@/lib/tasks/source-hierarchy';
 import { getTaskDisplayId } from '@/lib/utils/task-display-id';
 import { cn } from '@/lib/utils';
@@ -57,6 +57,7 @@ export function TaskRowIdentity({
   const displayId = getTaskDisplayId(task.connectorType, task.metadata, task.sourceId);
   const sourceType = canonicalTaskSourceType(task.connectorType, task.sourceListId);
   const sourceLabel = getConnectorLabel(sourceType);
+  const sourceIcon = getConnectorIconPath(sourceType, compact ? 12 : 14) ?? CONNECTOR_ICONS[sourceType];
   const microStatus = task.microStatus as MicroStatus | null | undefined;
   const microStatusConfig = microStatus ? MICRO_STATUS_CONFIG[microStatus] : null;
 
@@ -67,9 +68,9 @@ export function TaskRowIdentity({
         className="flex h-4 w-4 shrink-0 items-center justify-center"
         title={sourceLabel}
       >
-        {CONNECTOR_ICONS[sourceType] ? (
+        {sourceIcon ? (
           <Image
-            src={CONNECTOR_ICONS[sourceType]}
+            src={sourceIcon}
             alt={sourceLabel}
             width={compact ? 12 : 14}
             height={compact ? 12 : 14}

@@ -50,6 +50,7 @@ interface UseTodayActionsParams {
   setEnergyLevel: Dispatch<SetStateAction<EnergyLevel | null>>;
   todayISO: string;
   fetchData: (options?: { skipSync?: boolean }) => Promise<void>;
+  trackPendingAdd?: (taskId: string) => () => void;
 }
 
 /**
@@ -128,6 +129,7 @@ export function useTodayActions({
   setEnergyLevel,
   todayISO,
   fetchData,
+  trackPendingAdd,
 }: UseTodayActionsParams) {
   const { completingIds, runTaskCompletion } = useTaskCompletion();
   const [focusTask, setFocusTask] = useState<MyDayItem | null>(null);
@@ -211,6 +213,7 @@ export function useTodayActions({
         }, items.length + 1)
       : null;
 
+    const settlePendingAdd = trackPendingAdd?.(taskId);
     if (optimisticItem) {
       setItems((current) => current.some((item) => item.taskId === taskId)
         ? current
@@ -231,8 +234,11 @@ export function useTodayActions({
       if (data.writeBack?.attempted && !data.writeBack?.success) {
         toast.warning('Added to My Day locally, but failed to sync to Microsoft To Do');
       }
+      // Release just before fetchData, which cancels any older in-flight response.
+      settlePendingAdd?.();
       void fetchData({ skipSync: true });
     } catch (error) {
+      settlePendingAdd?.();
       if (optimisticItem) {
         setItems((current) => current.filter((item) => item.id !== optimisticItem.id));
         setSuggestions((current) => restoreTaskToSuggestions(

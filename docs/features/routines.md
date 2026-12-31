@@ -68,6 +68,7 @@ Recurring habits and routines need different treatment than one-off tasks. This 
 ### Flexible Scheduling
 - Fixed days (Mon, Wed, Fri) OR flexible cadence (3x/week, any days)
 - Flexible routines show progress toward weekly target without dictating specific days
+- For weekly targets, use the day buttons to record or undo a completion on any past or current day in the selected week. Each day counts once.
 
 ### Week Navigation
 - Browse historical weeks to review past performance

@@ -1241,7 +1241,21 @@ export function createSqliteGitHubIdentityRepositories(
               updatedAt: input.now,
             })
             .run();
-        } catch {
+        } catch (error) {
+          if (!error || typeof error !== 'object' || !('code' in error)
+            || error.code !== 'SQLITE_CONSTRAINT_UNIQUE') throw error;
+          const conflictingLease = tx
+            .select({ id: taskSourceWriteLeases.id })
+            .from(taskSourceWriteLeases)
+            .where(and(
+              eq(taskSourceWriteLeases.connectorInstanceId, input.connectorInstanceId),
+              eq(taskSourceWriteLeases.taskId, `source-list:${sourceList.id}`),
+              eq(taskSourceWriteLeases.operation, input.operation),
+              inArray(taskSourceWriteLeases.state, ['claimed', 'authorized', 'dispatched', 'unknown']),
+            ))
+            .limit(1)
+            .get();
+          if (!conflictingLease) throw error;
           throw new RollbackSignal<GitHubAuthorizeSourceWriteResult>({
             ok: false,
             code: 'active_or_unknown_lease',

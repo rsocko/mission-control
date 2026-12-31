@@ -47,6 +47,10 @@ collision, or repoint/transfer the entity), never to fall back to a locator.
 
 ## Routine commands
 
+The status, write-outcome inspection, and recovery commands below are
+SQLite-only. PostgreSQL does not currently provide these audited operations;
+do not clear leases directly to bypass an unresolved write.
+
 ```bash
 node --conditions=react-server dist/github-identity-operator.cjs status --connector <id>
 node --conditions=react-server dist/github-identity-operator.cjs write-outcome-inspect --connector <id>

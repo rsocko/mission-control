@@ -24,6 +24,30 @@ export class ApiRequestError extends Error {
 
 export function getSafeTaskMoveErrorMessage(error: unknown): string | null {
   if (!(error instanceof ApiRequestError)) return null;
+  if (error.code === 'GITHUB_WRITE_LEASE_BLOCKED') {
+    return 'Another GitHub write may be active or its outcome unresolved. Contact an administrator before retrying.';
+  }
+  if (error.code === 'TASK_MOVE_DESTINATION_NOT_SELECTED') {
+    return 'The destination is not selected for sync. Select it in the connector settings and try again.';
+  }
+  if (error.code === 'TASK_MOVE_SOURCE_NOT_READY') {
+    return 'The original task is still being created. Wait for it to sync, then try again.';
+  }
+  if (error.code === 'TASK_MOVE_DESTINATION_UNAVAILABLE') {
+    return 'The destination connector could not start. Check its settings and connection, then try again.';
+  }
+  if (error.code === 'GITHUB_WRITE_OUTCOME_UNKNOWN') {
+    return 'GitHub may have created or changed the issue. Check GitHub and the original task before retrying.';
+  }
+  if (error.code === 'GITHUB_IDENTITY_UNVERIFIED') {
+    return 'GitHub could not verify the repository or task identity. Run a full GitHub sync, check repository access, and try again.';
+  }
+  if (error.code === 'GITHUB_WRITE_BLOCKED') {
+    return 'GitHub blocked this operation before the write could be verified. Check the connector and its sync status before trying again.';
+  }
+  if (error.code === 'TASK_MOVE_DESTINATION_CREATE_FAILED') {
+    return 'The destination service could not create the task. Check the destination and original task before retrying.';
+  }
   if (error.code === 'GITHUB_NATIVE_TRANSFER_REJECTED') {
     if (error.message.toLowerCase().includes(
       'private repository to public repository',

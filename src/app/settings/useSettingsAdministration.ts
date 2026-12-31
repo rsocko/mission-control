@@ -130,8 +130,9 @@ export function useSettingsAdministration() {
 
   const updateConnector = useCallback(async (id: string, updates: Partial<ConnectorConfig>) => {
     const previous = connectors.find(connector => connector.id === id);
+    const { credentials, ...publicUpdates } = updates;
     setConnectors(current => current.map(connector => (
-      connector.id === id ? { ...connector, ...updates } : connector
+      connector.id === id ? { ...connector, ...publicUpdates } : connector
     )));
     try {
       const response = await fetch('/api/connectors', {
@@ -139,7 +140,14 @@ export function useSettingsAdministration() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, ...updates }),
       });
-      if (response.ok) return;
+      if (response.ok) {
+        if (credentials && Object.keys(credentials).length > 0) {
+          setConnectors(current => current.map(connector => (
+            connector.id === id ? { ...connector, hasCredentials: true } : connector
+          )));
+        }
+        return;
+      }
       const data = await response.json().catch(() => null) as { error?: string } | null;
       throw new Error(data?.error || 'Failed to update connector');
     } catch (error) {

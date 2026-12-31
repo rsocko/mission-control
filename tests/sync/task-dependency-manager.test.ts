@@ -354,6 +354,9 @@ describe('task dependency reconciliation', () => {
       settings: { repos: ['acme/app'] },
       syncedLists: ['acme/app'],
     });
+    // Runtime refreshes GitHub connectors, so return the instrumented instance for this race.
+    const replaceConnector = vi.spyOn(connectorRegistry, 'replaceConnector')
+      .mockResolvedValue(registeredConnector);
     let addCalls = 0;
     let releaseRemove = () => {};
     const removeStarted = new Promise<void>((resolve) => {
@@ -406,6 +409,8 @@ describe('task dependency reconciliation', () => {
     );
     releaseRemove();
     await Promise.all([removing, creating]);
+    expect(replaceConnector).toHaveBeenCalled();
+    replaceConnector.mockRestore();
     expect(addCalls).toBe(0);
     expect(await db.select().from(taskDependencies).where(
       eq(taskDependencies.id, 'create-delete-race'),

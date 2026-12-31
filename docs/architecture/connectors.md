@@ -19,6 +19,13 @@ related:
 
 ## GitHub entity identity (permanent)
 
+To rotate an existing GitHub Issues connector's PAT, open **Settings →
+Connectors**, configure the connector, and select **Access & data → Replace
+token**. Enter the replacement, save, then use **Test Connection**. This updates
+the existing connector without changing its repositories or imported items.
+The PAT is stored in the connector's database credentials; `GITHUB_PAT` is a
+separate fallback for Triage and does not replace this token.
+
 The GitHub Issues connector is permanently NodeID-first. Identity is
 `external_entities.stable_id` (the GitHub NodeID), resolved through
 `external_entity_bindings` and `external_entity_locators`.

@@ -133,7 +133,7 @@
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.6.0",
     "web-push": "^3.6.7",
-    "zod": "^4.4.3",
+    "zod": "^4.6.7",
     "zustand": "^5.0.15"
   },
   "overrides": {
@@ -152,7 +152,7 @@
     "@opentelemetry/core": "2.10.0",
     "@opentelemetry/sdk-node": "0.221.0",
     "@playwright/test": "^1.61.1",
-    "@serwist/turbopack": "^9.5.11",
+    "@serwist/turbopack": "^9.6.0",
     "@tailwindcss/postcss": "^4",
     "@tailwindcss/typography": "^0.5.20",
     "@testing-library/jest-dom": "^6.9.1",

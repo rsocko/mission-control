@@ -37,6 +37,37 @@ describe('native bridge contract', () => {
     expect(checkedInSchema).toEqual(getNativeContractJsonSchema());
   });
 
+  it('preserves v1 timestamp validation in both the runtime and JSON Schema', () => {
+    const ajv = new Ajv2020({ strict: false, validateFormats: false });
+    const validate = ajv.compile(getNativeContractJsonSchema().$defs.NativeCredential);
+    const credential = {
+      credentialId: '83c45840-a47f-4269-aae9-5a3f4fbd220b',
+      accessToken: 'a'.repeat(32),
+      kind: 'share_extension',
+      scopes: ['triage:capture'],
+      expiresInSeconds: 3600,
+    };
+
+    for (const issuedAt of [
+      '2026-07-31T12:00Z',
+      '2026-07-31T12:00:30.123Z',
+      '2026-07-31T12:00+05:30',
+      '2026-07-31T12:00:30-05:30',
+    ]) {
+      expect(nativeCredentialSchema.safeParse({ ...credential, issuedAt }).success).toBe(true);
+      expect(validate({ ...credential, issuedAt })).toBe(true);
+    }
+
+    for (const issuedAt of [
+      '2026-02-29T12:00Z',
+      '2026-07-31T12:00:60Z',
+      '2026-07-31T12:00',
+    ]) {
+      expect(nativeCredentialSchema.safeParse({ ...credential, issuedAt }).success).toBe(false);
+      expect(validate({ ...credential, issuedAt })).toBe(false);
+    }
+  });
+
   it('preserves security constraints in the language-neutral JSON Schema', () => {
     const contract = getNativeContractJsonSchema();
     const ajv = new Ajv2020({ strict: false, validateFormats: false });

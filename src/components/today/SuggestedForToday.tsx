@@ -180,7 +180,7 @@ function SuggestedTaskRow({
           </button>
         </Tooltip>
       </CompletionBurst>
-      <Tooltip content={task.title} placement="left" className="[overflow-wrap:anywhere]">
+      <Tooltip content={task.title} placement="top" className="[overflow-wrap:anywhere]">
         <button
           type="button"
           onClick={() => onSelect(task.id)}

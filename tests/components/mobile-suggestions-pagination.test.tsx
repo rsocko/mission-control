@@ -26,8 +26,8 @@ vi.mock('motion/react', async () => {
 });
 
 vi.mock('@/components/ui/Tooltip', () => ({
-  Tooltip: ({ children, content }: React.PropsWithChildren<{ content: string }>) =>
-    <span data-tooltip={content}>{children}</span>,
+  Tooltip: ({ children, content, placement }: React.PropsWithChildren<{ content: string; placement?: string }>) =>
+    <span data-tooltip={content} data-placement={placement}>{children}</span>,
   TooltipProvider: ({ children }: React.PropsWithChildren) => children,
 }));
 
@@ -85,6 +85,7 @@ describe('MobileSuggestions pagination', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Overdue (1)' }));
 
     expect(screen.getByText(title).closest('button')?.parentElement).toHaveAttribute('data-tooltip', title);
+    expect(screen.getByText(title).closest('button')?.parentElement).toHaveAttribute('data-placement', 'top');
   });
 
   it('filters and sorts attention suggestions on mobile and shows snoozed items separately', () => {

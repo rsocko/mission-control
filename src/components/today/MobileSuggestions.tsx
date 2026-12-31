@@ -350,7 +350,7 @@ function MobileSuggestionAccordion({
             <div className="divide-y divide-[var(--border-subtle)]">
               {visibleTasks.map((task) => (
                 <div key={task.id} className="flex items-center min-h-[52px]">
-                  <Tooltip content={task.title} placement="left" className="[overflow-wrap:anywhere]">
+                  <Tooltip content={task.title} placement="top" className="[overflow-wrap:anywhere]">
                     <button
                       type="button"
                       className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left"

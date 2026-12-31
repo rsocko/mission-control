@@ -46,7 +46,9 @@ vi.mock('@/lib/external-identities/github-write-fence', () => {
   // compensation ordering, so the fence only has to run the write. The error
   // classes are re-declared here because the module under test compares
   // against *these* bindings, so `instanceof` stays consistent.
-  class GitHubWriteFenceError extends Error {}
+  class GitHubWriteFenceError extends Error {
+    constructor(readonly code: string) { super(code); }
+  }
   class GitHubUnknownWriteOutcomeError extends Error {}
   return {
     GitHubWriteFenceError,
@@ -202,6 +204,92 @@ afterAll(() => {
 });
 
 describe('write-through move compensation around created-identity persistence', () => {
+  it('identifies a GitHub lease conflict without attempting the move', async () => {
+    const fence = await import('@/lib/external-identities/github-write-fence');
+    vi.mocked(fence.executeFencedGitHubSourceMutation).mockRejectedValueOnce(
+      new fence.GitHubWriteFenceError('active_or_unknown_lease'),
+    );
+    const { executeWriteThroughTaskMove } = await import('@/lib/tasks/task-move-write-through');
+
+    const result = await executeWriteThroughTaskMove(moveInput, 'abcdef12');
+
+    expect(result).toEqual({
+      status: 409,
+      body: {
+        error: 'Another GitHub write may be active or its outcome unresolved. Contact an administrator before retrying.',
+        code: 'GITHUB_WRITE_LEASE_BLOCKED',
+        traceId: 'abcdef12',
+      },
+    });
+    expect(mocks.createTask).not.toHaveBeenCalled();
+    expect(releaseTaskMoveClaim).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports an initialization failure rather than claiming creation is unsupported', async () => {
+    const { connectorRegistry } = await import('@/lib/connectors');
+    vi.mocked(connectorRegistry.getConnector)
+      .mockReturnValueOnce(undefined)
+      .mockReturnValueOnce(undefined);
+    vi.mocked(connectorRegistry.createConnector).mockRejectedValueOnce(
+      new Error('private connector details'),
+    );
+    const { executeWriteThroughTaskMove } = await import('@/lib/tasks/task-move-write-through');
+
+    const result = await executeWriteThroughTaskMove(moveInput, 'abcdef12');
+
+    expect(result).toEqual({
+      status: 503,
+      body: {
+        error: 'The destination connector could not be initialized.',
+        code: 'TASK_MOVE_DESTINATION_UNAVAILABLE',
+        traceId: 'abcdef12',
+      },
+    });
+    expect(mocks.createTask).not.toHaveBeenCalled();
+  });
+
+  it('explains an unverified GitHub identity without leaking internal details', async () => {
+    const fence = await import('@/lib/external-identities/github-write-fence');
+    vi.mocked(fence.executeFencedGitHubSourceMutation).mockRejectedValueOnce(
+      new fence.GitHubWriteFenceError('missing_or_inaccessible_identity'),
+    );
+    const { executeWriteThroughTaskMove } = await import('@/lib/tasks/task-move-write-through');
+
+    const result = await executeWriteThroughTaskMove(moveInput, 'abcdef12');
+
+    expect(result).toEqual({
+      status: 409,
+      body: {
+        error: 'GitHub could not verify the repository or task identity. Run a full GitHub sync, check repository access, and try again.',
+        code: 'GITHUB_IDENTITY_UNVERIFIED',
+        traceId: 'abcdef12',
+      },
+    });
+    expect(mocks.createTask).not.toHaveBeenCalled();
+    expect(releaseTaskMoveClaim).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns against retrying when the GitHub write outcome is unknown', async () => {
+    const fence = await import('@/lib/external-identities/github-write-fence');
+    vi.mocked(fence.executeFencedGitHubSourceMutation).mockRejectedValueOnce(
+      new fence.GitHubUnknownWriteOutcomeError('private-lease-id'),
+    );
+    const { executeWriteThroughTaskMove } = await import('@/lib/tasks/task-move-write-through');
+
+    const result = await executeWriteThroughTaskMove(moveInput, 'abcdef12');
+
+    expect(result).toEqual({
+      status: 409,
+      body: {
+        error: 'GitHub may have created or changed the issue. Check GitHub and the original task before retrying.',
+        code: 'GITHUB_WRITE_OUTCOME_UNKNOWN',
+        traceId: 'abcdef12',
+      },
+    });
+    expect(mocks.deleteTask).not.toHaveBeenCalled();
+    expect(releaseTaskMoveClaim).toHaveBeenCalledTimes(1);
+  });
+
   it('compensates the remote creation and leaves no local destination when identity persistence fails', async () => {
     mocks.persistCreatedTaskIdentity.mockRejectedValue(new Error('identity write failed'));
     const { executeWriteThroughTaskMove } = await import('@/lib/tasks/task-move-write-through');

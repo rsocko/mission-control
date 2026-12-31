@@ -1045,6 +1045,41 @@ export function describeGitHubIdentityRepositoriesContract(
         expect(result.leaseId).toBe(leaseId);
       });
 
+      it('distinguishes a conflicting source write from other lease insert errors', async () => {
+        await harness.seedBaseline(NOW);
+        const { writeFence } = harness.repositories;
+        const cycleId = randomUUID();
+        await writeFence.beginWriteCycle({
+          id: cycleId,
+          connectorInstanceId: GITHUB_IDENTITY_CONTRACT.connectorInstanceId,
+          expectedModeRevision: GITHUB_IDENTITY_CONTRACT.modeRevision,
+          pendingCandidateCount: 2,
+          now: NOW,
+        });
+        const token = randomUUID();
+        const input = {
+          connectorInstanceId: GITHUB_IDENTITY_CONTRACT.connectorInstanceId,
+          sourceListId: GITHUB_IDENTITY_CONTRACT.sourceListId,
+          operation: 'create' as const,
+          writeCycleId: cycleId,
+          leaseId: randomUUID(),
+          token,
+          expiresAt: EXPIRES,
+          now: NOW,
+        };
+        expect((await writeFence.authorizeSourceWrite(input)).ok).toBe(true);
+        expect(await writeFence.authorizeSourceWrite({
+          ...input,
+          leaseId: randomUUID(),
+          token: randomUUID(),
+        })).toEqual({ ok: false, code: 'active_or_unknown_lease' });
+        await expect(writeFence.authorizeSourceWrite({
+          ...input,
+          operation: 'label',
+          leaseId: randomUUID(),
+        })).rejects.toThrow();
+      });
+
       it('expires undispatched leases and returns the affected count', async () => {
         await harness.seedBaseline(NOW);
         const { writeFence } = harness.repositories;

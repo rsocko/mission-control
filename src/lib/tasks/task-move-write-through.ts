@@ -148,7 +148,10 @@ export async function executeWriteThroughTaskMove(
       },
       'Task move failed',
     );
-    return response;
+    return {
+      ...response,
+      body: { ...response.body, ...(traceId ? { traceId } : {}) },
+    };
   };
   const successResponse = (body: Record<string, unknown>, status = 200) => {
     logStart();
@@ -319,7 +322,7 @@ export async function executeWriteThroughTaskMove(
     ) {
       return failureResponse(
         serviceResult(
-          { error: 'Target list is not selected for sync', code: 'BAD_REQUEST' },
+          { error: 'Target list is not selected for sync', code: 'TASK_MOVE_DESTINATION_NOT_SELECTED' },
           400,
         ),
         'destination_list_not_selected',
@@ -383,7 +386,10 @@ export async function executeWriteThroughTaskMove(
       if (srcTask.sourceId.startsWith('local:')) {
         return failureResponse(
           serviceResult(
-            { error: 'The source task is still being created. Try the move again shortly.' },
+            {
+              error: 'The source task is still being created. Try the move again shortly.',
+              code: 'TASK_MOVE_SOURCE_NOT_READY',
+            },
             409,
           ),
           'source_task_not_ready',
@@ -445,6 +451,14 @@ export async function executeWriteThroughTaskMove(
         connectorLogger.warn(
           { ...logContext, ...sanitizeException(err) },
           'Failed to initialize target connector',
+        );
+        return failureResponse(
+          serviceResult({
+            error: 'The destination connector could not be initialized.',
+            code: 'TASK_MOVE_DESTINATION_UNAVAILABLE',
+          }, 503),
+          'destination_connector_unavailable',
+          err,
         );
       }
     }
@@ -1315,6 +1329,40 @@ export async function executeWriteThroughTaskMove(
         'Task move compensation failed',
       );
     }
+    if (error instanceof GitHubUnknownWriteOutcomeError) {
+      return failureResponse(
+        serviceResult({
+          error: 'GitHub may have created or changed the issue. Check GitHub and the original task before retrying.',
+          code: 'GITHUB_WRITE_OUTCOME_UNKNOWN',
+        }, 409),
+        'github_write_outcome_unknown',
+        error,
+      );
+    }
+    if (error instanceof GitHubWriteFenceError && !compensationError) {
+      if (error.code === 'active_or_unknown_lease') {
+        return failureResponse(
+          serviceResult({
+            error: 'Another GitHub write may be active or its outcome unresolved. Contact an administrator before retrying.',
+            code: 'GITHUB_WRITE_LEASE_BLOCKED',
+          }, 409),
+          'github_write_lease_blocked',
+          error,
+        );
+      }
+      const needsSync = error.code === 'stable_identity_evidence_blocked'
+        || error.code === 'missing_or_inaccessible_identity';
+      return failureResponse(
+        serviceResult({
+          error: needsSync
+            ? 'GitHub could not verify the repository or task identity. Run a full GitHub sync, check repository access, and try again.'
+            : 'GitHub blocked this operation before the write could be verified. Check the connector and its sync status before trying again.',
+          code: needsSync ? 'GITHUB_IDENTITY_UNVERIFIED' : 'GITHUB_WRITE_BLOCKED',
+        }, 409),
+        'github_write_blocked',
+        error,
+      );
+    }
     if (error instanceof TaskMoveSourceChangedError && !compensationError) {
       return failureResponse(
         serviceResult(
@@ -1341,7 +1389,10 @@ export async function executeWriteThroughTaskMove(
     if (error instanceof TaskMoveRemoteCreateError && !compensationError) {
       return failureResponse(
         serviceResult(
-          { error: 'Failed to create in target. The external service returned an error.' },
+          {
+            error: 'Failed to create in target. The external service returned an error.',
+            code: 'TASK_MOVE_DESTINATION_CREATE_FAILED',
+          },
           502,
         ),
         'destination_create_failed',

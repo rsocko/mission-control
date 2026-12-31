@@ -298,7 +298,7 @@ export function TaskMoveDialog({
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [sourceAction, setSourceAction] = useState<SourceAction>('move');
   const [executing, setExecuting] = useState(false);
-  const [executeError, setExecuteError] = useState<{ message: string; traceId?: string } | null>(null);
+  const [executeError, setExecuteError] = useState<{ message: string; code?: string; traceId?: string } | null>(null);
   const [listSearch, setListSearch] = useState('');
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
@@ -366,7 +366,10 @@ export function TaskMoveDialog({
       setExecuteError({
         message: err instanceof ApiRequestError && err.code === 'SAME_SOURCE_DESTINATION'
           ? 'This task is already in that destination. Choose a different source.'
-          : safeApiMessage ?? 'Move failed. Please try again.',
+          : safeApiMessage ?? "We couldn't confirm whether the task was moved or copied. Check the destination and original task before retrying.",
+        code: err instanceof ApiRequestError && err.code && /^[A-Z][A-Z0-9_]{0,63}$/.test(err.code)
+          ? err.code
+          : undefined,
         traceId: err instanceof ApiRequestError ? err.traceId : undefined,
       });
       setExecuting(false);
@@ -736,10 +739,15 @@ export function TaskMoveDialog({
                 </div>
 
                 {executeError && (
-                  <div className="flex items-start gap-1.5 p-2.5 rounded-lg bg-rose-950/30 border border-rose-800/30 text-rose-400">
+                  <div role="alert" className="flex items-start gap-1.5 p-2.5 rounded-lg bg-rose-950/30 border border-rose-800/30 text-rose-400">
                     <AlertTriangle size={13} className="shrink-0" />
                     <p className="text-xs">
                       {executeError.message}
+                      {executeError.code && (
+                        <span className="ml-1.5 text-[var(--text-muted)]">
+                          Code: <code>{executeError.code}</code>
+                        </span>
+                      )}
                       {executeError.traceId && (
                         <span className="ml-1.5 text-[var(--text-muted)]">
                           Reference: <code>{executeError.traceId}</code>

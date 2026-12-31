@@ -1379,6 +1379,7 @@ describe('POST /api/tasks/move/execute', () => {
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({
       error: 'Failed to create in target. The external service returned an error.',
+      code: 'TASK_MOVE_DESTINATION_CREATE_FAILED',
     });
   });
 

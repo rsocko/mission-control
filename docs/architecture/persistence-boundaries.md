@@ -540,6 +540,14 @@ therefore inherits optimistic claim fencing, transfer identity, compensation,
 durable cleanup intent, replay handling, redacted upstream failures, and remote
 I/O ordering instead of recreating those semantics.
 
+Write-through move failures include a trace reference when available. Expected
+GitHub identity blocks, conflicting write leases, and uncertain write outcomes
+have distinct safe error codes. The
+[GitHub identity operator](../operations/github-nodeid-identity.md) can inspect
+conflicting leases on SQLite; PostgreSQL inspection and recovery remain
+unsupported. For an uncertain outcome, check both the destination and original
+before retrying.
+
 Task identity resolution uses the canonical connector/source identity lookup
 from task-core persistence. The shared SQLite and live-PostgreSQL contract pins
 deterministic destination-list selection: prefer `defaultList`, then lowest

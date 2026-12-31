@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskMoveDialog } from '@/components/task-detail/TaskMoveDialog';
 import { MobileSheet } from '@/components/ui/MobileSheet';
-import { ApiRequestError } from '@/lib/api/tasks';
+import { ApiRequestError, getSafeTaskMoveErrorMessage } from '@/lib/api/tasks';
 
 const mockPreviewTaskMove = vi.hoisted(() => vi.fn());
 const mockExecuteTaskMove = vi.hoisted(() => vi.fn());
@@ -46,6 +46,19 @@ function MobileMoveHarness() {
 }
 
 describe('TaskMoveDialog errors', () => {
+  it.each([
+    ['GITHUB_WRITE_LEASE_BLOCKED', 'Contact an administrator before retrying'],
+    ['GITHUB_WRITE_OUTCOME_UNKNOWN', 'Check GitHub and the original task before retrying'],
+    ['GITHUB_WRITE_BLOCKED', 'Check the connector and its sync status'],
+    ['TASK_MOVE_DESTINATION_CREATE_FAILED', 'Check the destination and original task'],
+    ['TASK_MOVE_DESTINATION_UNAVAILABLE', 'Check its settings and connection'],
+    ['TASK_MOVE_DESTINATION_NOT_SELECTED', 'Select it in the connector settings'],
+    ['TASK_MOVE_SOURCE_NOT_READY', 'Wait for it to sync'],
+  ])('provides safe recovery guidance for %s', (code, guidance) => {
+    expect(getSafeTaskMoveErrorMessage(new ApiRequestError('private detail', 409, code)))
+      .toContain(guidance);
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockPreviewTaskMove.mockResolvedValue({
@@ -170,9 +183,43 @@ describe('TaskMoveDialog errors', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Continue/i }));
     fireEvent.click(await screen.findByRole('button', { name: /Move Task/i }));
 
-    expect(await screen.findByText(/Move failed\. Please try again\./i)).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "We couldn't confirm whether the task was moved or copied. Check the destination and original task before retrying.",
+    );
+    expect(screen.getByText('INTERNAL_ERROR')).toBeInTheDocument();
     expect(screen.getByText('d1a109ab')).toBeInTheDocument();
     expect(screen.queryByText(/Server detail that must stay hidden/i)).not.toBeInTheDocument();
+  });
+
+  it('shows actionable GitHub identity errors with their code and reference', async () => {
+    mockExecuteTaskMove.mockRejectedValueOnce(new ApiRequestError(
+      'untrusted server detail',
+      409,
+      'GITHUB_IDENTITY_UNVERIFIED',
+      'abcdef12',
+    ));
+    render(
+      <TaskMoveDialog
+        taskId="task-1"
+        taskTitle="Private task title"
+        sourceConnectorType="local"
+        writableConnectors={[{ id: 'inst-2', type: 'microsoft-todo', name: 'Microsoft To Do' }]}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Microsoft To Do/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Tasks' }));
+    await waitFor(() => expect(mockPreviewTaskMove).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: /Review field mapping/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Continue/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Move Task/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Run a full GitHub sync');
+    expect(screen.getByText('GITHUB_IDENTITY_UNVERIFIED')).toBeInTheDocument();
+    expect(screen.getByText('abcdef12')).toBeInTheDocument();
+    expect(screen.queryByText('untrusted server detail')).not.toBeInTheDocument();
   });
 
   it('disables the current source as a destination', async () => {
@@ -294,7 +341,7 @@ describe('TaskMoveDialog errors', () => {
     expect(await screen.findByText(
       /GitHub does not allow moving an issue from a private repository to a public repository\. Choose Copy to create it in the public repository and keep the private original\./i,
     )).toBeInTheDocument();
-    expect(screen.queryByText(/Move failed\. Please try again\./i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/We couldn't confirm whether the task was moved or copied/i)).not.toBeInTheDocument();
   });
 
   it('normalizes a legacy Document Intelligence instance name to OWL', () => {

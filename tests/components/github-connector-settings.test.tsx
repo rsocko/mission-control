@@ -262,6 +262,89 @@ describe('GitHub connector settings', () => {
     expect(screen.getByText('octo/existing')).toBeInTheDocument();
   });
 
+  it('replaces the existing GitHub token without opening Microsoft authentication', async () => {
+    const onUpdate = vi.fn().mockResolvedValue(undefined);
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    render(
+      <DefaultConnectorEditPanel
+        connector={{ ...connector, hasCredentials: true }}
+        sourceLists={[]}
+        onUpdate={onUpdate}
+        onPurgeSourceList={vi.fn()}
+        onDelete={vi.fn()}
+        confirmDelete={null}
+        setConfirmDelete={vi.fn()}
+        onHealthRefresh={vi.fn()}
+        activeTab="access"
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Re-authenticate' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Replace token' }));
+    const input = screen.getByLabelText('New GitHub personal access token');
+    expect(input).toHaveAttribute('type', 'password');
+    fireEvent.change(input, { target: { value: '  replacement-token  ' } });
+    expect(screen.getByRole('button', { name: 'Test Connection' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledWith(
+      connector.id,
+      expect.objectContaining({ credentials: { token: 'replacement-token' } }),
+    ));
+    await waitFor(() => expect(screen.queryByLabelText('New GitHub personal access token')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Test Connection' })).toBeEnabled();
+    expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
+
+  it('keeps a token draft on save failure and permits cancelling replacement', async () => {
+    const onUpdate = vi.fn().mockRejectedValue(new Error('Update failed'));
+    render(
+      <DefaultConnectorEditPanel
+        connector={{ ...connector, hasCredentials: true }}
+        sourceLists={[]}
+        onUpdate={onUpdate}
+        onPurgeSourceList={vi.fn()}
+        onDelete={vi.fn()}
+        confirmDelete={null}
+        setConfirmDelete={vi.fn()}
+        onHealthRefresh={vi.fn()}
+        activeTab="access"
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Replace token' }));
+    fireEvent.change(screen.getByLabelText('New GitHub personal access token'), {
+      target: { value: 'new-token' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText('Update failed')).toBeInTheDocument();
+    expect(screen.getByLabelText('New GitHub personal access token')).toHaveValue('new-token');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel token replacement' }));
+    expect(screen.queryByLabelText('New GitHub personal access token')).not.toBeInTheDocument();
+  });
+
+  it('does not send credentials when saving unrelated GitHub settings', async () => {
+    const onUpdate = vi.fn().mockResolvedValue(undefined);
+    render(
+      <DefaultConnectorEditPanel
+        connector={{ ...connector, hasCredentials: true }}
+        sourceLists={[]}
+        onUpdate={onUpdate}
+        onPurgeSourceList={vi.fn()}
+        onDelete={vi.fn()}
+        confirmDelete={null}
+        setConfirmDelete={vi.fn()}
+        onHealthRefresh={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'Display Name' }), {
+      target: { value: 'GitHub renamed' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(onUpdate).toHaveBeenCalled());
+    expect(onUpdate.mock.calls[0][1]).not.toHaveProperty('credentials');
+  });
+
   it('removes a repository addition from the editor when saving fails', async () => {
     const onUpdate = vi.fn().mockRejectedValue(new Error('Failed to update connector'));
     render(

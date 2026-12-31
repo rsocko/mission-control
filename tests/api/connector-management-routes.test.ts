@@ -99,6 +99,48 @@ describe('connector management API routes', () => {
     mocks.getListGroupOwner.mockResolvedValue('connector-1');
   });
 
+  it('replaces only the GitHub token and preserves other stored credentials', async () => {
+    mocks.getConnector.mockResolvedValue({
+      id: 'connector-1',
+      type: 'github-issues',
+      credentials: { token: 'old-token', other: 'keep' },
+      settings: {},
+    });
+    const { PATCH } = await import('@/app/api/connectors/route');
+    const response = await PATCH(new Request('http://localhost/api/connectors', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'connector-1', credentials: { token: ' new-token ' } }),
+    }));
+
+    expect(response.status).toBe(200);
+    expect(mocks.updateConnector).toHaveBeenCalledWith(expect.objectContaining({
+      connectorId: 'connector-1',
+      updates: { credentials: { token: 'new-token', other: 'keep' } },
+    }));
+    expect(await response.json()).toEqual({ success: true });
+  });
+
+  it.each([null, {}, { token: '  ' }, { token: 123 }])(
+    'rejects invalid GitHub token updates without changing the credential: %s',
+    async credentials => {
+      mocks.getConnector.mockResolvedValue({
+        id: 'connector-1',
+        type: 'github-issues',
+        credentials: { token: 'old-token' },
+        settings: {},
+      });
+      const { PATCH } = await import('@/app/api/connectors/route');
+      const response = await PATCH(new Request('http://localhost/api/connectors', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: 'connector-1', credentials }),
+      }));
+      expect(response.status).toBe(400);
+      expect(mocks.updateConnector).not.toHaveBeenCalled();
+    },
+  );
+
   it('builds the connector response entirely from the management port', async () => {
     const { GET } = await import('@/app/api/connectors/route');
     const response = await GET(new Request(

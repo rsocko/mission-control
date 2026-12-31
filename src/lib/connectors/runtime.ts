@@ -14,7 +14,7 @@ export async function getOrInitializeConnector(
 
   const registry = getConnectorRegistry();
   const existing = registry.getConnector(connectorInstanceId);
-  if (existing && !options.refresh) return existing;
+  if (existing && !options.refresh && config.type !== 'github-issues') return existing;
 
   return existing
     ? registry.replaceConnector(config)

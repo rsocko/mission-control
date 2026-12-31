@@ -410,6 +410,14 @@ export async function PATCH(request: Request) {
     if (updates.type !== undefined && updates.type !== existing?.type) {
       return ApiErrors.badRequest('Connector type cannot be changed');
     }
+    if (existing?.type === 'github-issues' && updates.credentials !== undefined) {
+      const credentials = updates.credentials;
+      if (!credentials || typeof credentials !== 'object' || Array.isArray(credentials)
+        || typeof credentials.token !== 'string' || !credentials.token.trim()) {
+        return ApiErrors.badRequest('A GitHub personal access token is required');
+      }
+      updates.credentials = { ...existing.credentials, token: credentials.token.trim() };
+    }
     if (existing && isFinanceConnectorType(existing.type)) {
       const existingSettings = typeof existing.settings === 'string'
         ? JSON.parse(existing.settings) as Record<string, unknown>

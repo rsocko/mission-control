@@ -2034,6 +2034,10 @@ function DefaultConnectorEditPanel({
       : defaultTyrionBridgeUrlForEnvironment(process.env.NODE_ENV)
   );
   const isGitHubConnector = resolvedVariant === 'github';
+  const [editingGitHubToken, setEditingGitHubToken] = useState(false);
+  const [gitHubToken, setGitHubToken] = useState('');
+  const [showGitHubToken, setShowGitHubToken] = useState(false);
+  const [gitHubTokenRevision, setGitHubTokenRevision] = useState(0);
   const [editFetchNotifications, setEditFetchNotifications] = useState(
     typeof connectorSettings.fetchNotifications === 'boolean'
       ? connectorSettings.fetchNotifications
@@ -2072,18 +2076,21 @@ function DefaultConnectorEditPanel({
 
   useEffect(() => {
     if (!isGitHubConnector) return;
+    let active = true;
     setGhScopeLoading(true);
+    setGhScopes(null);
     fetch(`/api/connectors/${connector.id}/permissions`)
       .then(res => res.ok ? res.json() : null)
       .then(data => {
-        if (data?.scopes) {
+        if (active && data?.scopes) {
           setGhScopes(data.scopes);
           setGhTokenType(data.tokenType || 'unknown');
         }
       })
       .catch(() => { /* silently fail — permissions section won't render */ })
-      .finally(() => setGhScopeLoading(false));
-  }, [isGitHubConnector, connector.id]);
+      .finally(() => { if (active) setGhScopeLoading(false); });
+    return () => { active = false; };
+  }, [isGitHubConnector, connector.id, gitHubTokenRevision]);
 
   function markDirty() { setDirty(true); setSaved(false); }
 
@@ -2093,6 +2100,10 @@ function DefaultConnectorEditPanel({
   }
 
   async function handleSave() {
+    if (isGitHubConnector && editingGitHubToken && !gitHubToken.trim()) {
+      setSaveError('Enter a GitHub personal access token or cancel token replacement.');
+      return;
+    }
     setSaving(true);
     setSaveError('');
     const updates: Partial<ConnectorConfig> = {
@@ -2117,6 +2128,9 @@ function DefaultConnectorEditPanel({
     }
 
     if (isGitHubConnector) {
+      if (editingGitHubToken) {
+        updates.credentials = { token: gitHubToken.trim() };
+      }
       updates.settings = {
         ...connectorSettings,
         ...(updates.settings || {}),
@@ -2128,6 +2142,13 @@ function DefaultConnectorEditPanel({
 
     try {
       await onUpdate(connector.id, updates);
+      if (isGitHubConnector && editingGitHubToken) {
+        setGitHubToken('');
+        setShowGitHubToken(false);
+        setEditingGitHubToken(false);
+        setGitHubTokenRevision(revision => revision + 1);
+        setTestResult(null);
+      }
       setDirty(false);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -2555,6 +2576,69 @@ function DefaultConnectorEditPanel({
                   </p>
                 </div>
               </div>
+            ) : isGitHubConnector ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-[var(--text-secondary)]">
+                    {connector.hasCredentials ? 'Credentials stored' : 'No credentials configured'}
+                  </span>
+                  {!editingGitHubToken && (
+                    <button
+                      type="button"
+                      className="text-xs text-blue-400 hover:text-blue-300 underline"
+                      onClick={() => setEditingGitHubToken(true)}
+                    >
+                      {connector.hasCredentials ? 'Replace token' : 'Add token'}
+                    </button>
+                  )}
+                </div>
+                {editingGitHubToken && (
+                  <div className="space-y-2">
+                    <label htmlFor="github-connector-token" className="block text-xs font-medium text-[var(--text-secondary)]">
+                      New GitHub personal access token
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="github-connector-token"
+                        type={showGitHubToken ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        disabled={saving}
+                        value={gitHubToken}
+                        onChange={event => {
+                          setGitHubToken(event.target.value);
+                          setSaveError('');
+                          setTestResult(null);
+                          markDirty();
+                        }}
+                        className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-0)] px-3 py-2 pr-10 text-sm text-[var(--text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                      />
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => setShowGitHubToken(value => !value)}
+                        aria-label={showGitHubToken ? 'Hide token' : 'Show token'}
+                        className="absolute inset-y-0 right-0 px-3 text-[var(--text-muted)]"
+                      >
+                        {showGitHubToken ? <EyeOff size={14} /> : <Eye size={14} />}
+                      </button>
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)]">Save changes, then test the connection. The current token is never shown.</p>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      className="text-xs text-[var(--text-secondary)] underline"
+                      onClick={() => {
+                        setEditingGitHubToken(false);
+                        setGitHubToken('');
+                        setShowGitHubToken(false);
+                        setSaveError('');
+                      }}
+                    >
+                      Cancel token replacement
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : connector.hasCredentials ? (
               <div className="flex items-center gap-2">
                 <span className="text-xs text-emerald-400 flex items-center gap-1">
@@ -2740,7 +2824,7 @@ function DefaultConnectorEditPanel({
           </motion.button>
           <motion.button
             onClick={handleTest}
-            disabled={testing}
+            disabled={testing || saving || (isGitHubConnector && editingGitHubToken && gitHubToken.trim().length > 0)}
             whileTap={{ scale: 0.97 }}
             className="px-3 py-1.5 text-xs font-medium rounded-lg flex items-center gap-1.5 transition-colors bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--text-secondary)] border border-[var(--border)] disabled:opacity-50"
           >

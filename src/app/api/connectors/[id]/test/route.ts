@@ -13,6 +13,7 @@ import {
   readHomeAssistantCredentials,
 } from '@/lib/connectors/home-assistant/settings';
 import { createCompanionActionClient } from '@/lib/connectors/rymessage/companion-action-client';
+import { getGitHubConnectorToken } from '@/lib/connectors/github-issues/credentials';
 import {
   normalizeTrustedOrigin,
   normalizeTrustedOrigins,
@@ -173,7 +174,8 @@ async function testConnector(
       }
 
       case 'github-issues': {
-        const token = credentials.accessToken || credentials.access_token || credentials.token;
+        const token = getGitHubConnectorToken(credentials, settings)
+          || credentials.accessToken || credentials.access_token;
         if (!token) {
           return { success: false, latencyMs: 0, error: 'No access token configured' };
         }

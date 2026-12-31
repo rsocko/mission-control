@@ -2610,7 +2610,7 @@ function DefaultConnectorEditPanel({
                           setTestResult(null);
                           markDirty();
                         }}
-                        className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-0)] px-3 py-2 pr-10 text-sm text-[var(--text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                        className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-0)] px-3 py-2 pr-10 text-sm text-[var(--text-primary)] focus:outline-none"
                       />
                       <button
                         type="button"

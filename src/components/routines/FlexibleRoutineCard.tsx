@@ -3,7 +3,7 @@
 import { Check, Flame, Pencil, Plus, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { RoutineIcon } from './RoutineIcon';
-import { type Routine } from './types';
+import { DAY_LABELS, type Routine } from './types';
 
 interface FlexibleRoutineCardProps {
   routine: Routine;
@@ -22,10 +22,9 @@ export function FlexibleRoutineCard({
   onEdit,
   onDelete,
 }: FlexibleRoutineCardProps) {
-  void weekDates;
-
   const completedDates = new Set(routine.weekCompletions.map((completion) => completion.date));
   const isCompletedToday = completedDates.has(today);
+  const isCurrentWeek = weekDates.includes(today);
 
   const cadenceLabel = (() => {
     switch (routine.cadenceType) {
@@ -108,8 +107,10 @@ export function FlexibleRoutineCard({
           {routine.intervalStatus && (
             <span className={cn('text-sm font-medium', statusColor)}>{statusLabel}</span>
           )}
-          <button
+          {isCurrentWeek && <button
+            type="button"
             onClick={() => onToggle(routine.id, today, isCompletedToday)}
+            aria-label={`${isCompletedToday ? 'Undo today’s completion for' : 'Complete today’s'} ${routine.name}`}
             className={cn(
               'rounded-[var(--radius-md)] border px-2.5 py-1 text-xs font-medium transition-colors duration-[var(--transition-fast)] active:scale-[0.96]',
               isCompletedToday
@@ -123,7 +124,7 @@ export function FlexibleRoutineCard({
               <Plus size={12} className="mr-1 inline" />
             )}
             {isCompletedToday ? 'Done' : '+1'}
-          </button>
+          </button>}
           <button
             type="button"
             onClick={() => onEdit(routine)}
@@ -184,6 +185,35 @@ export function FlexibleRoutineCard({
         </div>
         );
       })()}
+
+      {routine.cadenceType === 'x_per_week' && (
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label={`${routine.name} completions for this week`}>
+          <span className="mr-1 text-xs text-[var(--text-secondary)]">Days</span>
+          {weekDates.map((date, index) => {
+            const isCompleted = completedDates.has(date);
+            return (
+              <button
+                key={date}
+                type="button"
+                disabled={date > today}
+                onClick={() => onToggle(routine.id, date, isCompleted)}
+                aria-label={`${routine.name} ${date}: ${date > today ? 'future day' : isCompleted ? 'completed, click to undo' : 'not completed, click to complete'}`}
+                aria-pressed={isCompleted}
+                title={date}
+                className={cn(
+                  'inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] border text-xs font-medium transition-colors duration-[var(--transition-fast)]',
+                  isCompleted
+                    ? 'border-emerald-700/50 bg-emerald-900/40 text-emerald-400'
+                    : 'border-[var(--border-strong)] bg-[var(--surface-2)] text-[var(--text-secondary)] hover:border-[var(--accent-500)] hover:text-[var(--accent-400)]',
+                  date > today && 'cursor-not-allowed opacity-40',
+                )}
+              >
+                {DAY_LABELS[index]}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="mt-2 flex items-center gap-2 text-xs text-[var(--text-muted)]">
         <Flame size={12} className={routine.streak >= 3 ? 'text-orange-400' : ''} />

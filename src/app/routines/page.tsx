@@ -89,11 +89,15 @@ function RoutinesPageContent() {
 
   const toggleCompletion = async (routineId: string, date: string, isCompleted: boolean) => {
     try {
-      if (isCompleted) await fetch(`/api/routines/completions?routineId=${routineId}&date=${date}`, { method: 'DELETE' });
-      else {
-        const response = await fetch('/api/routines/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ routineId, date }) });
-        if (response.status === 409) return void toast('Already completed!');
+      const response = isCompleted
+        ? await fetch(`/api/routines/completions?routineId=${encodeURIComponent(routineId)}&date=${encodeURIComponent(date)}`, { method: 'DELETE' })
+        : await fetch('/api/routines/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ routineId, date }) });
+      if (response.status === 409) {
+        toast('Already completed!');
+        void fetchRoutines();
+        return;
       }
+      if (!response.ok) throw new Error('Failed to toggle completion');
       fetchRoutines();
     } catch {
       toast.error('Failed to toggle completion');

@@ -42,7 +42,9 @@ describe('SuggestedForToday task interactions', () => {
     );
 
     fireEvent.focus(screen.getByText(title).closest('button')!);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(title);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent(title);
+    expect(tooltip.closest('[data-side]')).toHaveAttribute('data-side', 'top');
   });
 
   it('shows five suggestions, explains their signals, and expands the list', () => {

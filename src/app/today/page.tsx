@@ -47,8 +47,8 @@ export default function TodayPage() {
   const [notesOpenRequest, setNotesOpenRequest] = useState<TaskNotesOpenRequest | null>(null);
   const [subtasksOpenRequest, setSubtasksOpenRequest] = useState<TaskSubtasksOpenRequest | null>(null);
   const [selectedSuggestionContext, setSelectedSuggestionContext] = useState<SuggestionTask | null>(null);
-  const { items, scheduled, calendarEvents, suggestions, sourceLists, energyLevel, loading, fetchData, setItems, setSuggestions, setEnergyLevel } = useMyDayData(todayISO);
-  const actions = useTodayActions({ items, setItems, suggestions, setSuggestions, scheduled, calendarEvents, sourceLists, energyLevel, setEnergyLevel, todayISO, fetchData });
+  const { items, scheduled, calendarEvents, suggestions, sourceLists, energyLevel,   loading, fetchData, trackPendingAdd, setItems, setSuggestions, setEnergyLevel } = useMyDayData(todayISO);
+    const actions = useTodayActions({ items, setItems, suggestions, setSuggestions, scheduled, calendarEvents, sourceLists, energyLevel, setEnergyLevel, todayISO, fetchData, trackPendingAdd });
   async function completeSelectedTask(taskId: string) {
     if (items.some((item) => item.taskId === taskId)) {
       if (await actions.completeTask(taskId)) {
